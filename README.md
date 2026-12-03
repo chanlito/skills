@@ -6,13 +6,14 @@ Agent skills for shipping changes you can show your work on. They're for Claude 
 npx skills add chanlito/skills
 ```
 
-| Skill             | What it does                                                                                                                                                                                                                                                                                        |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **pr-writing**    | Checks a branch before every push (branch name, commit format, your project's checks), then writes the PR from your template: the preview link at the top (if you have preview deploys), a small picture of the change, before and after, and how hard it is to undo.                               |
-| **pr-proof**      | Screenshots each changed page in every language, light and dark, desktop and phone, before and after, zoomed in on the change, with a ring or an arrow and note only when it's hard to spot. Then it links them in the PR.                                                                          |
-| **pr-risks**      | Ranks a change Low, Medium or High from the paths it touches, and says which reviews that tier gets.                                                                                                                                                                                                |
-| **no-comments**   | Hands a change's comments to a reviewer who didn't write them. What the code already says is deleted, a comment that explained something odd becomes a fix to the code, and one that stated a rule ("do not remove") becomes a type or a test.                                                      |
-| **khmer-writing** | Writes and translates Khmer from the meaning instead of word for word, follows your project's Khmer glossary, then checks the text for typing mistakes that look right but break search, words the glossary avoids, and words that are new to the project, so a native speaker only reads for tone. |
+| Skill              | What it does                                                                                                                                                                                                                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **pr-writing**     | Checks a branch before every push (branch name, commit format, your project's checks), then writes the PR from your template: the preview link at the top (if you have preview deploys), a small picture of the change, before and after, and how hard it is to undo.                                             |
+| **pr-proof**       | Screenshots each changed page in every language, light and dark, desktop and phone, before and after, zoomed in on the change, with a ring or an arrow and note only when it's hard to spot. Then it links them in the PR.                                                                                        |
+| **pr-risks**       | Ranks a change Low, Medium or High from the paths it touches, and says which reviews that tier gets.                                                                                                                                                                                                              |
+| **no-comments**    | Hands a change's comments to a reviewer who didn't write them. What the code already says is deleted, a comment that explained something odd becomes a fix to the code, and one that stated a rule ("do not remove") becomes a type or a test.                                                                    |
+| **delete-comment** | Sweeps the comments already in a repo or folder. Each is sorted as a tautology, stale, an excuse or a decision record; excuses become issues and decisions move into ADRs, then a script deletes them all and proves the program is the same. A lint rule with a baseline that only goes down keeps new ones out. |
+| **khmer-writing**  | Writes and translates Khmer from the meaning instead of word for word, follows your project's Khmer glossary, then checks the text for typing mistakes that look right but break search, words the glossary avoids, and words that are new to the project, so a native speaker only reads for tone.               |
 
 Take them all, or only the ones you want: `npx skills add chanlito/skills --skill pr-proof`.
 
@@ -52,6 +53,12 @@ bun add -d playwright   # or npm i -D playwright
 npx playwright install chromium
 ```
 
+delete-comment parses JavaScript and TypeScript with your project's own parser, so add it if you don't have it, and needs bash 5.2 or later for shell files and Python 3 with PyYAML for YAML files:
+
+```sh
+bun add -d @typescript-eslint/typescript-estree typescript   # or espree, for plain JavaScript
+```
+
 Then add a `skills.config.ts` at the root of your repo, so each setting can say why it's there. Every field is optional. `skills.config.json` works too, and so does the old name, `show-your-work.json`. A site with English at `/` and French at `/fr/`, deployed per branch:
 
 ```ts
@@ -83,7 +90,7 @@ export default {
 Last, tell your agents to use them, in `AGENTS.md` or `CLAUDE.md`:
 
 ```md
-Every change goes through the pr-writing, pr-risks and pr-proof skills before its PR, and the no-comments skill before its review.
+Every change goes through the pr-writing, pr-risks and pr-proof skills before its PR, and the no-comments skill before its review. Sweep the comments already in the code with the delete-comment skill.
 ```
 
 ### All the settings
@@ -112,8 +119,9 @@ Every change goes through the pr-writing, pr-risks and pr-proof skills before it
 | `proof.image`                     | `https://raw.githubusercontent.com/{repo}/{branch}/{path}` | The image link. Private repos need `https://github.com/{repo}/blob/{branch}/{path}?raw=true`.        |
 | `lessons`                         | `local`                                                    | `local`, `commit` or `off`.                                                                          |
 | `lessonsDir` / `maxLessons`       | `.agents/lessons` / `12`                                   | Where committed lessons go, and how many each skill keeps.                                           |
-| `comments.ignore`                 | generated and vendored code                                | Globs of files whose comments no-comments leaves alone, added to the defaults.                       |
+| `comments.ignore`                 | generated and vendored code                                | Globs of files whose comments no-comments and delete-comment leave alone, added to the defaults.     |
 | `comments.keep`                   | `[]`                                                       | Regular expressions for comments a tool or a project rule reads, like `^i18n:`.                      |
+| `comments.rule`                   | `tools/eslint/no-comments.cjs`, else the skill's own       | The project's comment lint rule, whose `isToolComment` decides what delete-comment keeps.            |
 | `khmer.glossary`                  | `.agents/khmer-glossary.md`                                | khmer-writing's glossary. Start from `skills/khmer-writing/glossary-template.md`.                    |
 | `khmer.numerals` / `khmer.quotes` | `any` / `any`                                              | `khmer` or `latin` digits in Khmer prose; `guillemets` for «».                                       |
 | `khmer.wordlists`                 | `[]`                                                       | Files of known words, one per line.                                                                  |
