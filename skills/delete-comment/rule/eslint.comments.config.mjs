@@ -28,6 +28,24 @@ function gitIgnored() {
   }
 }
 
+function tracksTypeScript() {
+  try {
+    return (
+      execFileSync('git', ['ls-files', '*.ts', '*.tsx', '*.mts', '*.cts'], {
+        encoding: 'utf8',
+      }).trim() !== ''
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (!tsParser && tracksTypeScript()) {
+  throw new Error(
+    'This project has TypeScript files: add @typescript-eslint/parser as a dev dependency, so lint:comments can read them.',
+  );
+}
+
 const GENERATED = [
   '**/generated/**',
   '**/*.gen.*',

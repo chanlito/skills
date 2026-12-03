@@ -34,7 +34,7 @@ bun $SKILL/scripts/list.ts src/pay      # or only these files and folders
 bun $SKILL/scripts/list.ts --baseline   # or only the files the lint baseline still allows comments in
 ```
 
-It prints, per language, how many comments there are to sort, how many a tool reads (those stay), and how many lines the repo sheds. It writes the comments as **batches** in `$WORK/shards/`: each lists its files and every comment block by first line. Files in `comments.ignore` are skipped, and so are the generated and vendored globs in `eslint.comments.config.mjs`. Tell the person the counts before going on. When it prints `nothing to sort`, report that and stop.
+It prints, per language, how many comments there are to sort, how many a tool reads (those stay), and how many lines the repo sheds. It writes the comments as **batches** in `$WORK/shards/`: each lists its files and every comment block by first line. Files in `comments.ignore` are skipped, and so are the generated and vendored globs in `eslint.comments.config.mjs`, this skill's own folder, and anything a symlink leads to outside the repo. Other installed skills are tracked files like any other: add their folder to `comments.ignore` unless they are yours to edit. Listing again replaces the batches and their sorting, and leaves `$WORK/result/` alone. Tell the person the counts before going on. When it prints `nothing to sort`, report that and stop.
 
 The batches leave out what will stay anyway (step 5): tool comments, a comment that is the only content of an empty block, and a header a script prints as its own help. `strip.ts` names the last two; file one issue that lists them.
 
@@ -72,13 +72,14 @@ bun $SKILL/scripts/strip.ts [paths…]   # the same paths or --baseline as step 
 bun $SKILL/scripts/prove.ts            # compares every changed file with HEAD; pass another base to compare with it
 ```
 
-`strip.ts` removes every comment a tool doesn't read, and writes a file only when it still means the same: JavaScript and TypeScript must parse to the same tree, shell to the same commands, YAML to the same data, Python to the same tree, and SQL, CSS, Kotlin, Java, Gradle, Dockerfiles and config must read as the same tokens, with strings, heredocs and SQL hints kept whole. Those readings share no code with the stripper, so they catch its mistakes. A comment line that turns out to be inside a string or a heredoc stays, and the file is reported; a file whose meaning would change, or that can't be read, is left untouched and reported. `prove.ts` reads each changed file again after the formatter ran and compares it with the base the same way. It exits non-zero and names the file when more than comments changed; undo that file and look.
+`strip.ts` removes every comment a tool doesn't read, and writes a file only when it still means the same. JavaScript and TypeScript must parse to the same tree, shell to the same commands, YAML to the same data, Python to the same tree: a real parser answers for those. SQL, CSS, Kotlin, Java, Gradle, Dockerfiles and config have no parser here, so the skill's own reader (`scripts/meaning.ts`, which shares no code with the stripper) must find the same tokens, with strings, heredocs and SQL hints kept whole. It knows the common string forms and leaves a file untouched when it meets one it can't tell from a comment: a Groovy slashy or dollar-slashy string, a backslash before a quote in SQL, a string that never ends. A comment line that turns out to be inside a string or a heredoc stays, and the file is reported; so is every file left untouched. A reader is not a parser, so `prove.ts` lists the files only the reader checked: read their diff. `prove.ts` reads each changed file again after the formatter ran and compares it with the base the same way. It exits non-zero and names the file when more than comments changed; undo that file and look.
 
 What stays, and why (the scripts report each one):
 
-- **Tool comments.** In JavaScript and TypeScript, what the project's lint rule calls a tool comment (`isToolComment`): lint and type directives, triple-slash references, test-environment and JSX pragmas, bundler magic comments, source maps, licence headers, a shebang, JSDoc types in plain JavaScript. Other languages have their own short lists in the scripts: `# shellcheck` and `# yaml-language-server:`; Python's shebang, coding line, `# type:`, `noqa`, `nosec`, `pragma:` and `pylint:`, `fmt:`, `isort:`, `mypy:`, `pyright:` and `ruff:` lines; SQL statement breakpoints and `--+` hints; a Dockerfile's `# syntax=` line. In every language, a comment that matches `comments.keep`.
+- **Tool comments.** In JavaScript and TypeScript, what the project's lint rule calls a tool comment (`isToolComment`): lint and type directives, triple-slash references, test-environment and JSX pragmas, bundler magic comments, source maps, licence headers, a shebang, JSDoc types in plain JavaScript. Other languages have their own short lists in `scripts/other.ts`: `# shellcheck`, `# yaml-language-server:`, `# yamllint`, `# hadolint`, `# renovate:` and the like; Python's shebang, coding line, `# type:`, `noqa`, `nosec`, `pragma:` and `pylint:`, `fmt:`, `isort:`, `mypy:`, `pyright:` and `ruff:` lines; SQL statement breakpoints, `--+` hints, Liquibase and sqlfluff lines, and any `--` with no space after it; stylelint, ktlint, detekt and checkstyle switches; a Dockerfile's `# syntax=` line. In every language, a comment that matches `comments.keep`.
+- **Licence headers:** a comment that carries a copyright line, an SPDX identifier, `@license` or "Licensed under", with the comment lines around it.
 - **A comment that is the only content of an empty block**, such as a silent `catch`: deleting it trips `no-empty`. Sort it as an excuse; the fix is a handler named after the reason.
-- **A header a script prints as its own help.** File an issue to hold the help in a string.
+- **A header a script prints as its own help.** File an issue to hold the help in a string. A shell script that reads its own lines with `grep` or `awk` is left whole, since any of its comments may be data.
 - **Comment lines inside a string**, a heredoc or a workflow's `run:` script.
 
 The scripts take `isToolComment` from the project's copy of the rule (`comments.rule`, or `tools/eslint/no-comments.cjs` or `.js`), and from this skill's `rule/no-comments.cjs` when the project has none, so the stripper and the lint rule never disagree. `list.ts` and `strip.ts` say which one they used.
@@ -87,7 +88,7 @@ Then look for words that now point at nothing: `grep -rn "comment" --include='*.
 
 ## 6. Ban them, with a baseline that only goes down
 
-The lint rule bans every comment a tool doesn't read. ESLint's bulk suppressions (ESLint 9.24 or later) count the ones left per file in `eslint-comments-baseline.json`: a new comment fails, and so does a count that is now too high until it is lowered. ESLint alone would accept a count someone raised, so the `lint:comments` script runs it through `lint-comments.cjs`, which also fails when the baseline's total is above the base branch's. With the rule in place:
+The lint rule bans every comment a tool doesn't read. ESLint's bulk suppressions (ESLint 9.24 or later) count the ones left per file in `eslint-comments-baseline.json`: a new comment fails, and so does a count that is now too high until it is lowered. ESLint alone would accept a count someone raised, so the `lint:comments` script runs it through `lint-comments.cjs`, which also fails when the baseline's total, or the count of a file that was already there, is above what it was where the branch left the base branch. With the rule in place:
 
 ```sh
 npm run lint:comments -- --prune-suppressions
@@ -98,7 +99,7 @@ Commit the baseline with the deletions. `{}` means the repo has none left.
 A project with no `lint:comments` script gets the rule first, from this skill's `rule/` folder:
 
 1. Copy `rule/no-comments.cjs` and `rule/lint-comments.cjs` to `tools/eslint/`, and their tests (`rule/*.test.mjs`) beside them (they run with `node --test` and need `eslint`).
-2. Copy `rule/eslint.comments.config.mjs` to the repo's root. It uses `@typescript-eslint/parser` when the project has it, and lints only JavaScript when it doesn't. Add the project's generated and vendored globs to its `GENERATED` and `VENDORED` lists, and every pattern in `comments.keep` to the rule's `DIRECTIVES`, so the rule keeps what the stripper keeps.
+2. Copy `rule/eslint.comments.config.mjs` to the repo's root. It uses `@typescript-eslint/parser` when the project has it, and lints only JavaScript when it doesn't. Add the project's generated and vendored globs to its `GENERATED` and `VENDORED` lists, and every pattern in `comments.keep` to the rule's `KEEP` list, which is matched the same way (against each line of a comment, without its leading `*`), so the rule keeps what the stripper keeps. A project with TypeScript files needs `@typescript-eslint/parser`: the config refuses to run without it.
 3. Add the script to `package.json`:
    ```json
    "lint:comments": "node tools/eslint/lint-comments.cjs --base=origin/main"
@@ -124,7 +125,7 @@ Attach the ledger CSV where the person can open it. Under the merge danger, say 
 
 Before calling the work done, ask what this sweep taught:
 
-- **The scripts stripped a comment this project needs**, or listed comments a tool writes: add the pattern to `comments.keep` (and to the rule's `DIRECTIVES`), or the files to `comments.ignore`, in `skills.config.ts`, under a comment saying why. That's a change to the project, so it goes in the PR. A pattern most projects would want belongs in the defaults upstream, in chanlito/skills.
+- **The scripts stripped a comment this project needs**, or listed comments a tool writes: add the pattern to `comments.keep` (and to the rule's `KEEP` list), or the files to `comments.ignore`, in `skills.config.ts`, under a comment saying why. That's a change to the project, so it goes in the PR. A pattern most projects would want belongs in the defaults upstream, in chanlito/skills.
 - **A step here was wrong, slow or missing**, or a sorter kept getting a category wrong: add a lesson with `bun $SKILL/scripts/lessons.ts add "<what to do>" --pr <number>`.
 - **A person corrected a category, an issue or an ADR:** add a lesson, in their words.
 - **A lesson is now covered by the config or turned out wrong:** `bun $SKILL/scripts/lessons.ts drop <n>`.

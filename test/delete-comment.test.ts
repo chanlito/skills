@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -454,11 +455,132 @@ test('ledger fails on an unsorted block, a bad site is named, and a re-list clea
   );
   const ledger = run(dir, 'ledger.ts', '--work', folder);
   expect(ledger.status).toBe(1);
-  expect(ledger.stdout).toContain(`NOT SORTED YET: ${id}`);
-  expect(ledger.stdout).toContain('has no "lines" array');
+  expect(ledger.stdout).toContain('BATCHES check-sort.ts REFUSES');
+  expect(ledger.stdout).toContain(`${id}: E[0] site src/pay.ts needs "lines"`);
+  expect(ledger.stdout).not.toContain('every batch is sorted');
+
+  writeFileSync(
+    sorted,
+    JSON.stringify({ shard: id, T: { 'src/pay.ts': '14' }, S: {}, E: [{}] }),
+  );
+  const loose = run(dir, 'check-sort.ts', id, '--work', folder);
+  expect(loose.status).toBe(1);
+  expect(loose.stdout).toContain('"S" must be an array');
+  expect(run(dir, 'ledger.ts', '--work', folder).status).toBe(1);
+  writeFileSync(join(folder, 'result', 'ledger.csv'), 'kept\n');
 
   run(dir, 'list.ts', '--work', folder);
   expect(readdirSync(join(folder, 'sorted'))).toEqual([]);
+  expect(read(folder, 'result/ledger.csv')).toBe('kept\n');
+});
+
+test('strings the readers know stay whole, and the ones they do not know leave the file alone', () => {
+  const java = [
+    'class A {',
+    '  String s = """',
+    '    a \\""" b // not a comment',
+    '    """;',
+    '  String t = """',
+    '    y \\""" z',
+    '    """; // goes',
+    '}',
+    '',
+  ].join('\n');
+  const gradle = 'def u = $/http://example.com/$ // goes\n';
+  const slashy = 'def glob = /*.txt/ // goes\ndef n = 1 /* goes */\n';
+  const oracle = [
+    "SELECT q'[don't",
+    '-- keep me',
+    "won't]' FROM dual;",
+    '',
+  ].join('\n');
+  const mysql = ["SELECT 'it\\'s", '-- gone?', "it\\'s', 1;", ''].join('\n');
+  const minus = ['-- goes', 'SELECT 5', '--1;', ''].join('\n');
+  const css =
+    'a { background: url( /*x*/ ); }\n/* goes */\nb { color: red; }\n';
+  const conf = '# goes\npassword = abc #def\n';
+  const dir = repo(
+    {
+      'A.java': java,
+      'build.gradle': gradle,
+      'glob.gradle': slashy,
+      'q.sql': oracle,
+      'm.sql': mysql,
+      'n.sql': minus,
+      'a.css': css,
+      'app.conf': conf,
+    },
+    'none',
+  );
+  const stripped = run(dir, 'strip.ts');
+  expect(stripped.status).toBe(1);
+  expect(read(dir, 'A.java')).toBe(java);
+  expect(read(dir, 'build.gradle')).toBe(gradle);
+  expect(read(dir, 'glob.gradle')).toBe(slashy);
+  expect(read(dir, 'q.sql')).toBe(oracle);
+  expect(read(dir, 'm.sql')).toBe(mysql);
+  expect(read(dir, 'n.sql')).toBe(minus.replace('-- goes\n', ''));
+  expect(read(dir, 'a.css')).toBe(css);
+  expect(read(dir, 'app.conf')).toBe(conf.replace('# goes\n', ''));
+  for (const file of [
+    'A.java',
+    'build.gradle',
+    'glob.gradle',
+    'm.sql',
+    'a.css',
+  ])
+    expect(stripped.stdout).toContain(`${file}: FAILED`);
+
+  const proved = run(dir, 'prove.ts');
+  expect(proved.status).toBe(0);
+  expect(proved.stdout).toContain("read by this skill's own reader");
+  write(dir, {
+    'n.sql': read(dir, 'n.sql').replace('--1;', '--2;'),
+    'app.conf': read(dir, 'app.conf').replace('#def', '#xyz'),
+    'A.java': read(dir, 'A.java').replace('// not a comment', '// changed'),
+  });
+  const changed = run(dir, 'prove.ts');
+  expect(changed.status).toBe(1);
+  expect(changed.stdout).toContain('MORE THAN COMMENTS CHANGED (3)');
+});
+
+test('licence headers stay, in every language', () => {
+  const block =
+    '/*\n * Copyright 2024 Example Org\n * Licensed under the Apache License\n */\n// goes\nexport const a = 1;\n';
+  const lines =
+    '// Copyright (c) Example Org\n//\n// Licensed under the MIT License\n\n// goes\nexport const b = 1;\n';
+  const shell =
+    '#!/bin/sh\n# Copyright 2024 Example Org\n# SPDX-License-Identifier: MIT\n\n# goes\necho hi\n';
+  const dir = repo({ 'src/a.js': block, 'src/b.js': lines, 'run.sh': shell });
+  expect(run(dir, 'strip.ts').status).toBe(0);
+  expect(read(dir, 'src/a.js')).toBe(block.replace('// goes\n', ''));
+  expect(read(dir, 'src/b.js')).toBe(lines.replace('// goes\n', ''));
+  expect(read(dir, 'run.sh')).toBe(shell.replace('# goes\n', ''));
+});
+
+test('a script that greps its own lines is left alone, and a refusal is never silent', () => {
+  const script =
+    '#!/bin/sh\n## usage: run.sh\necho hi\n## more help\ngrep \'^##\' "${0}"\n';
+  const kotlin = '// goes\nval s = "unterminated\n';
+  const dir = repo({ 'run.sh': script, 'src/a.kt': kotlin }, 'none');
+  const stripped = run(dir, 'strip.ts');
+  expect(stripped.status).toBe(1);
+  expect(stripped.stdout).toContain(
+    'run.sh: FAILED: the script reads its own lines',
+  );
+  expect(stripped.stdout).toContain('src/a.kt: FAILED');
+  expect(read(dir, 'run.sh')).toBe(script);
+  expect(read(dir, 'src/a.kt')).toBe(kotlin);
+});
+
+test('a file reached through a symlinked folder is never written, and paths with --baseline are refused', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'skills-delete-comment-out-'));
+  const dir = repo({ 'd/x.sh': '#!/bin/sh\n# goes\necho hi\n' }, 'none');
+  renameSync(join(dir, 'd'), join(outside, 'd'));
+  symlinkSync(join(outside, 'd'), join(dir, 'd'));
+  run(dir, 'strip.ts');
+  expect(read(outside, 'd/x.sh')).toContain('# goes');
+  expect(run(dir, 'strip.ts', 'd', '--baseline').status).toBe(2);
 });
 
 test('strip --baseline strips only the files the baseline names', () => {

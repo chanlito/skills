@@ -4,6 +4,7 @@
 //
 //   bun scripts/ledger.ts [--work <dir>]
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readArgs, readJson } from './files';
@@ -53,6 +54,17 @@ for (const entry of readJson<{ id: string }[]>(indexPath)) {
   const sortedPath = join(work, 'sorted', `${entry.id}.json`);
   if (!existsSync(sortedPath)) {
     unsorted.push(entry.id);
+    continue;
+  }
+  const checked = spawnSync(
+    process.execPath,
+    [join(import.meta.dir, 'check-sort.ts'), entry.id, '--work', work],
+    { encoding: 'utf8' },
+  );
+  if (checked.status !== 0) {
+    broken.push(
+      `${entry.id}: ${checked.stdout.trim().split('\n').slice(0, 3).join('; ')}`,
+    );
     continue;
   }
   const manifest = readJson<Manifest>(join(work, 'shards', `${entry.id}.json`));
@@ -119,11 +131,16 @@ console.table(total);
 console.log(
   `written to ${result}: ledger.csv (every comment, its category and its text), excuses.json, decisions.json`,
 );
-if (broken.length) console.log(`BROKEN RECORDS:\n  ${broken.join('\n  ')}`);
+if (broken.length)
+  console.log(
+    `BATCHES check-sort.ts REFUSES (not in the ledger):\n  ${broken.join('\n  ')}`,
+  );
 console.log(
   unsorted.length
     ? `NOT SORTED YET: ${unsorted.join(', ')} (run check-sort.ts on each)`
-    : 'every batch is sorted',
+    : broken.length
+      ? 'some batches are not sorted yet'
+      : 'every batch is sorted',
 );
 console.log(
   'run this BEFORE strip.ts: the ledger copies each comment from the files',

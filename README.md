@@ -56,7 +56,7 @@ npx playwright install chromium
 delete-comment parses JavaScript and TypeScript with your project's own parser, so add it if you don't have it, and needs bash 5.2 or later for shell files and Python 3 with PyYAML for YAML files:
 
 ```sh
-bun add -d @typescript-eslint/typescript-estree typescript   # or espree, for plain JavaScript
+bun add -d eslint @typescript-eslint/parser @typescript-eslint/typescript-estree typescript   # or eslint alone, for plain JavaScript
 ```
 
 Then add a `skills.config.ts` at the root of your repo, so each setting can say why it's there. Every field is optional. `skills.config.json` works too, and so does the old name, `show-your-work.json`. A site with English at `/` and French at `/fr/`, deployed per branch:

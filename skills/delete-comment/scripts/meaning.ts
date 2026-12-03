@@ -7,13 +7,21 @@ type Options = {
   lineComments: boolean;
   nest: boolean;
   triple: boolean;
+  tripleEscapes: boolean;
   templates: boolean;
+  css?: boolean;
+  groovy?: boolean;
 };
 
-const unfinished = (what: string, at: number, text: string) =>
+const lineOf = (text: string, at: number) =>
+  text.slice(0, at).split('\n').length;
+const unknown = (what: string, at: number, text: string) =>
   new Error(
-    `${what} that never ends, from line ${text.slice(0, at).split('\n').length}`,
+    `${what} on line ${lineOf(text, at)}, which this reader can't tell from a comment`,
   );
+
+const unfinished = (what: string, at: number, text: string) =>
+  new Error(`${what} that never ends, from line ${lineOf(text, at)}`);
 
 function tokens(
   text: string,
@@ -99,15 +107,31 @@ function codeEnd(text: string, i: number): number {
 
 export function cStyleMeaning(text: string, options: Options) {
   return tokens(text, (i) => {
+    if (options.groovy && text.startsWith('$/', i))
+      throw unknown('A dollar-slashy string', i, text);
     if (options.lineComments && text.startsWith('//', i)) {
       const end = text.indexOf('\n', i);
       return -(end < 0 ? text.length : end);
     }
-    if (text.startsWith('/*', i)) return -blockEnd(text, i, options.nest);
+    if (text.startsWith('/*', i)) {
+      const before = text.slice(Math.max(0, i - 40), i);
+      if (options.groovy && /([=(,~:[]|\breturn)\s*$/.test(before))
+        throw unknown('What may be a slashy string', i, text);
+      return -blockEnd(text, i, options.nest);
+    }
+    if (options.css && /^url\($/i.test(text.slice(i, i + 4))) {
+      let j = i + 4;
+      while (/\s/.test(text[j] ?? '')) j++;
+      if (text[j] !== '"' && text[j] !== "'") {
+        const end = text.indexOf(')', j);
+        if (end < 0) throw unfinished('A url()', i, text);
+        return end + 1;
+      }
+    }
     for (const triple of ['"""', "'''"])
       if (options.triple && text.startsWith(triple, i))
         return quotedEnd(text, i, triple, {
-          backslash: false,
+          backslash: options.tripleEscapes,
           templates: options.templates,
         });
     if (text[i] === '"' || text[i] === "'")
@@ -116,13 +140,25 @@ export function cStyleMeaning(text: string, options: Options) {
   });
 }
 
+const Q_CLOSE: Record<string, string> = {
+  '[': ']',
+  '(': ')',
+  '{': '}',
+  '<': '>',
+};
+
 export function sqlMeaning(text: string) {
   return tokens(text, (i, push) => {
     if (text.startsWith('--', i)) {
+      const next = text[i + 2];
       const end = text.indexOf('\n', i);
       const stop = end < 0 ? text.length : end;
-      if (text[i + 2] === '+') push(text.slice(i, stop).trim());
-      return -stop;
+      if (next === '+') {
+        push(text.slice(i, stop).trim());
+        return -stop;
+      }
+      if (next === undefined || /\s/.test(next)) return -stop;
+      return i + 2;
     }
     if (text.startsWith('/*+', i)) {
       const stop = blockEnd(text, i, false);
@@ -131,13 +167,21 @@ export function sqlMeaning(text: string) {
     }
     if (text.startsWith('/*', i)) return -blockEnd(text, i, true);
     const c = text[i];
-    if (c === "'")
-      return quotedEnd(text, i, "'", {
-        doubled: true,
-        backslash: /[eE]$/.test(text.slice(i - 1, i)),
-      });
-    if (c === '"' || c === '`')
-      return quotedEnd(text, i, c, { doubled: true, backslash: false });
+    const q = /^[nN]?[qQ]'/.exec(text.slice(i, i + 3));
+    if (q && !/[\w$]/.test(text[i - 1] ?? '')) {
+      const open = text[i + q[0].length] ?? '';
+      const close = Q_CLOSE[open] ?? open;
+      const end = text.indexOf(`${close}'`, i + q[0].length + 1);
+      if (!open || end < 0) throw unfinished('A q-quoted string', i, text);
+      return end + 2;
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      const escapes = c === "'" && /[eE]$/.test(text.slice(i - 1, i));
+      const end = quotedEnd(text, i, c, { doubled: true, backslash: escapes });
+      if (!escapes && text.slice(i, end).includes(`\\${c}`))
+        throw unknown('A backslash before a quote', i, text);
+      return end;
+    }
     const dollar = /^\$([A-Za-z_]\w*)?\$/.exec(text.slice(i, i + 64));
     if (dollar && !/[\w$]/.test(text[i - 1] ?? '')) {
       const end = text.indexOf(dollar[0], i + dollar[0].length);
@@ -149,11 +193,15 @@ export function sqlMeaning(text: string) {
 }
 
 export function confMeaning(text: string) {
-  return tokens(text, (i) => {
+  return tokens(text, (i, push) => {
     const c = text[i];
     if (c === '#' && (i === 0 || /\s/.test(text[i - 1]))) {
       const end = text.indexOf('\n', i);
-      return -(end < 0 ? text.length : end);
+      const stop = end < 0 ? text.length : end;
+      const start = text.lastIndexOf('\n', i - 1) + 1;
+      if (text.slice(start, i).trim() !== '')
+        push(text.slice(i, stop).trimEnd());
+      return -stop;
     }
     if (c === '"' || c === "'") return quotedEnd(text, i, c);
     return null;
@@ -179,7 +227,7 @@ export function dockerfileMeaning(text: string) {
     }
     directives = false;
     if (line.trim() === '') continue;
-    out.push(line.trim());
+    out.push(line.trimEnd());
     for (const m of line.matchAll(/<<(-?)(["']?)([A-Za-z_]\w*)\2/g))
       heredocs.push({ tabs: m[1] === '-', word: m[3] });
   }

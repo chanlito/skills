@@ -110,7 +110,13 @@ export function parserFor() {
   };
 }
 
-export function toolCommentTest(): { test: ToolComment; from: string } {
+export type LicenceLines = (comments: Comment[]) => Set<Comment>;
+
+export function toolCommentTest(): {
+  test: ToolComment;
+  licenceLines?: LicenceLines;
+  from: string;
+} {
   const top = root();
   const set = config().comments.rule;
   const candidates = set
@@ -122,14 +128,16 @@ export function toolCommentTest(): { test: ToolComment; from: string } {
   if (!found && !set) {
     const shipped = createRequire(SHIPPED_RULE)(SHIPPED_RULE) as {
       isToolComment: ToolComment;
+      licenceLines: LicenceLines;
     };
     return {
       test: shipped.isToolComment,
+      licenceLines: shipped.licenceLines,
       from: "the skill's rule/no-comments.cjs",
     };
   }
   const name = found ?? set;
-  let rule: { isToolComment?: unknown } = {};
+  let rule: { isToolComment?: unknown; licenceLines?: unknown } = {};
   try {
     if (found)
       rule = fromProject()(isAbsolute(found) ? found : join(top, found));
@@ -143,7 +151,14 @@ export function toolCommentTest(): { test: ToolComment; from: string } {
     );
     process.exit(2);
   }
-  return { test: rule.isToolComment as ToolComment, from: name };
+  return {
+    test: rule.isToolComment as ToolComment,
+    licenceLines:
+      typeof rule.licenceLines === 'function'
+        ? (rule.licenceLines as LicenceLines)
+        : undefined,
+    from: name,
+  };
 }
 
 function walk(
@@ -170,13 +185,22 @@ const isNode = (value: unknown): value is Node =>
 
 function onlyContentOfAnEmptyBlock(ast: Ast) {
   const keep = new Set<Comment>();
+  const comments = [...ast.comments].sort((a, b) => a.range[0] - b.range[0]);
+  const firstFrom = (start: number) => {
+    let low = 0;
+    let high = comments.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (comments[mid].range[0] < start) low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  };
   const inside = (node: Node) => {
-    for (const comment of ast.comments)
-      if (
-        comment.range[0] >= node.range[0] &&
-        comment.range[1] <= node.range[1]
-      )
-        keep.add(comment);
+    for (let i = firstFrom(node.range[0]); i < comments.length; i++) {
+      if (comments[i].range[0] >= node.range[1]) break;
+      if (comments[i].range[1] <= node.range[1]) keep.add(comments[i]);
+    }
   };
   walk(ast, (node, parent) => {
     if (
@@ -223,7 +247,9 @@ export function sortComments(
   file: string,
   isToolComment: ToolComment,
   keep: RegExp[],
+  licenceLines?: LicenceLines,
 ) {
+  const licence = licenceLines?.(ast.comments) ?? new Set<Comment>();
   const emptyBlock = onlyContentOfAnEmptyBlock(ast);
   const header = headerComments(ast, text);
   const drop: Comment[] = [];
@@ -232,6 +258,7 @@ export function sortComments(
     if (
       comment.type === 'Hashbang' ||
       comment.type === 'Shebang' ||
+      licence.has(comment) ||
       isToolComment(comment, file) ||
       projectKeeps(comment.value, keep)
     )

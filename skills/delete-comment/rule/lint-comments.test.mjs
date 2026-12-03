@@ -31,4 +31,19 @@ describe('the comment baseline only goes down', () => {
     );
     assert.match(ratchet.verdict({}, baseline({ 'a.ts': 1 })), /from 0 to 1/);
   });
+
+  it('refuses a count that moved to a file the base already had', () => {
+    const before = baseline({ 'a.ts': 2, 'b.ts': 1 });
+    const moved = baseline({ 'a.ts': 3 });
+    assert.match(ratchet.verdict(before, moved), /allows a\.ts 3 comments/);
+    const onto = baseline({ 'a.ts': 2, 'c.ts': 1 });
+    assert.match(
+      ratchet.verdict(before, onto, (file) => file === 'c.ts'),
+      /allows c\.ts 1 comments, up from 0/,
+    );
+    assert.equal(
+      ratchet.verdict(before, onto, () => false),
+      null,
+    );
+  });
 });

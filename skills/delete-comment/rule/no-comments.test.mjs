@@ -30,6 +30,12 @@ ruleTester.run('no-comments', rule, {
     'const a = 1; // NOSONAR',
     '// nosemgrep: rule-id\nexport {};',
     '// @flow\nexport {};',
+    '/**\n * @jest-environment jsdom\n */\nexport {};',
+    '/** @deprecated use next() */\nexport const old = 1;',
+    '/* eslint no-console: off */\nexport {};',
+    '/*\n * Copyright 2024 Example Org\n * Licensed under the Apache License\n */\nexport {};',
+    '// Copyright 2024 Example Org\n//\n// Licensed under the Apache License\nexport {};',
+    '// #region helpers\nexport {};\n// #endregion',
   ],
   invalid: [
     {
@@ -59,6 +65,26 @@ ruleTester.run('no-comments', rule, {
     },
     {
       code: '//! not a banner in a line comment\nexport {};',
+      errors: [{ messageId: 'banned' }],
+    },
+    {
+      code: '// eslint-disable because it is noisy\nexport {};',
+      errors: [{ messageId: 'banned' }],
+    },
+    {
+      code: '/* globals note, this slips through */\nexport {};',
+      errors: [{ messageId: 'banned' }],
+    },
+    {
+      code: '// @flow of data through the form\nexport {};',
+      errors: [{ messageId: 'banned' }],
+    },
+    {
+      code: '// region-specific rates\nexport {};',
+      errors: [{ messageId: 'banned' }],
+    },
+    {
+      code: 'export {};\n// the old value, NOSONAR was here',
       errors: [{ messageId: 'banned' }],
     },
     {

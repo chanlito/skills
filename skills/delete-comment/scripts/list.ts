@@ -115,7 +115,14 @@ for (const file of files) {
       unreadable.push(`${file}: ${(error as Error).message.split('\n')[0]}`);
       continue;
     }
-    const sorted = sortComments(ast, text, file, toolComment.test, keep);
+    const sorted = sortComments(
+      ast,
+      text,
+      file,
+      toolComment.test,
+      keep,
+      toolComment.licenceLines,
+    );
     count(kind, 'kept', sorted.kept.length);
     comments = sorted.drop.map((comment) => {
       const before = lines[comment.loc.start.line - 1].slice(
@@ -184,7 +191,7 @@ for (const file of files) {
   }
 }
 
-for (const dir of ['shards', 'sorted', 'result'])
+for (const dir of ['shards', 'sorted'])
   for (const old of readdirSync(join(work, dir))) rmSync(join(work, dir, old));
 const index: object[] = [];
 let shard: { units: Unit[]; lines: number; blocks: number } | null = null;

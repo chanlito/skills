@@ -9,7 +9,7 @@ import { extname, join } from 'node:path';
 import { root } from './config';
 import { git, readArgs } from './files';
 import { JS_EXT, parserFor, sameProgram } from './js';
-import { sameMeaning } from './other';
+import { readByThisSkill, sameMeaning } from './other';
 
 const { rest } = readArgs(process.argv.slice(2), 'prove.ts [base]');
 const [base = 'HEAD'] = rest;
@@ -40,6 +40,7 @@ if (missing) {
 const proven = { code: 0, other: 0 };
 const changedCode: string[] = [];
 const unchecked: string[] = [];
+const readHere: string[] = [];
 for (const file of changed) {
   if (!existsSync(join(top, file))) {
     changedCode.push(`${file}: deleted`);
@@ -61,8 +62,10 @@ for (const file of changed) {
     }
     const same = sameMeaning(file, before, after);
     if (same === null) unchecked.push(file);
-    else if (same) proven.other++;
-    else changedCode.push(file);
+    else if (same) {
+      proven.other++;
+      if (readByThisSkill(file, before)) readHere.push(file);
+    } else changedCode.push(file);
   } catch (error) {
     changedCode.push(`${file}: ${(error as Error).message.slice(0, 160)}`);
   }
@@ -73,6 +76,10 @@ console.log(
 if (changedCode.length)
   console.log(
     `MORE THAN COMMENTS CHANGED (${changedCode.length}):\n  ${changedCode.join('\n  ')}`,
+  );
+if (readHere.length)
+  console.log(
+    `read by this skill's own reader, not by the language's parser, so read their diff too (${readHere.length}):\n  ${readHere.join('\n  ')}`,
   );
 if (unchecked.length)
   console.log(

@@ -72,6 +72,7 @@ for (const file of files) {
       file,
       toolComment.test,
       keep,
+      toolComment.licenceLines,
     );
     done.kept += kept.length;
     const reasons = new Map<string, number>();
@@ -105,11 +106,12 @@ for (const file of files) {
     refused.push(`${file}: ${(error as Error).message.slice(0, 160)}`);
     continue;
   }
-  if (!stripped || !stripped.removed.length) continue;
+  if (!stripped) continue;
   if (stripped.failed) {
     refused.push(`${file}: ${stripped.proof}`);
     continue;
   }
+  if (!stripped.removed.length) continue;
   if (
     stripped.proof.includes('left alone') ||
     stripped.proof.includes('header kept')

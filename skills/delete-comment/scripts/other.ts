@@ -26,14 +26,34 @@ export type Stripped = {
 };
 
 const PRINTS_ITS_OWN_HEADER =
-  /\b(sed|awk|grep|head|tail)\b[^\n]*\$(0\b|\{?BASH_SOURCE)/;
+  /\b(sed|awk|grep|head|tail|cat)\b[^\n]*\$\{?(0\b|BASH_SOURCE)/;
+const READS_ITSELF_BY_PATTERN =
+  /\bgrep\b[^\n]*\$\{?(0\b|BASH_SOURCE)|\bawk\b[^\n]*("\$\{?0\}?"|\$\{?BASH_SOURCE)/;
+const LICENCE =
+  /Copyright\s*(\([cC]\)|©|\d{4})|SPDX-License-Identifier|Licensed under\b|@license\b|@preserve\b/;
 const HEREDOC = /<<(-?)\s*(['"]?)\\?([A-Za-z_][A-Za-z0-9_]*)\2/;
 const PYTHON_TOOL =
   /^#\s*(type:|nosec\b|pylint:|fmt:|isort:|mypy:|pyright:|ruff:)|\bnoqa\b|pragma:/;
 const PYTHON_CODING = /^#.*coding[:=]/;
 const BASH_TOO_OLD =
   'FAILED: proving a shell file needs bash 5.2 or later (bash --pretty-print)';
-const HASH_TOOL = /^\s*#\s*(shellcheck\s|yaml-language-server:)/;
+const HASH_TOOL =
+  /^\s*#\s*(shellcheck\s|yaml-language-server:|yamllint\s|hadolint\s|renovate:|checkov:|trivy:|tfsec:|kics-scan\s|cspell:|prettier-ignore\b|dprint-ignore\b|editorconfig-checker-|nosec\b|noqa\b|pragma:)/;
+const SQL_TOOL =
+  /^\s*--\s*(sqlfluff:|noqa\b|liquibase\b|changeset\b|rollback\b|precondition)/i;
+const C_TOOL =
+  /^[\s*]*(!|stylelint-|csslint\s|prettier-ignore\b|ktlint-(disable|enable)\b|noinspection\s|@formatter:|detekt:|checkstyle:|CHECKSTYLE:|spotless:|NOSONAR\b|NOLINT\b|[#@]\s*sourceMappingURL=)/;
+
+function licenceHeader(lines: string[], marker: RegExp) {
+  const header = new Set<number>();
+  let i = lines[0]?.startsWith('#!') ? 1 : 0;
+  while (i < lines.length && lines[i].trim() === '') i++;
+  const first = i;
+  while (i < lines.length && marker.test(lines[i])) i++;
+  if (lines.slice(first, i).some((line) => LICENCE.test(line)))
+    for (let n = first; n < i; n++) header.add(n);
+  return header;
+}
 
 export function kindOf(file: string, text: string): Kind | null {
   const ext = extname(file);
@@ -93,10 +113,11 @@ function hashLines(
 ) {
   const lines = text.split('\n');
   const removed = new Set<number>();
+  const licence = licenceHeader(lines, /^\s*#/);
   lines.forEach((line, i) => {
     if (!/^\s*#/.test(line)) return;
     if (i === 0 && line.startsWith('#!')) return;
-    if (HASH_TOOL.test(line) || toolLine(line, i)) return;
+    if (licence.has(i) || HASH_TOOL.test(line) || toolLine(line, i)) return;
     if (kept(commentText(line, '#'), keep)) return;
     removed.add(i);
   });
@@ -107,6 +128,7 @@ function shellLines(text: string, keep: RegExp[]) {
   const lines = text.split('\n');
   const removed = new Set<number>();
   let heredoc: { tabs: boolean; word: string } | null = null;
+  const licence = licenceHeader(lines, /^\s*#/);
   let headerEnds = 0;
   if (PRINTS_ITS_OWN_HEADER.test(text)) {
     headerEnds = 1;
@@ -121,7 +143,7 @@ function shellLines(text: string, keep: RegExp[]) {
     }
     if (/^\s*#/.test(line)) {
       if (i === 0 && line.startsWith('#!')) return;
-      if (i < headerEnds) return;
+      if (i < headerEnds || licence.has(i)) return;
       if (HASH_TOOL.test(line)) return;
       if (kept(commentText(line, '#'), keep)) return;
       removed.add(i);
@@ -166,7 +188,9 @@ function cStyle(
       const stop =
         close === -1 ? text.length : two === '/*' ? close + 2 : close;
       const body = text.slice(i + 2, two === '/*' ? stop - 2 : stop);
-      if (kept(body, keep)) {
+      const licence =
+        LICENCE.test(body) && text.slice(0, i).trim() === '' && two === '/*';
+      if (licence || C_TOOL.test(body) || kept(body, keep)) {
         out += text.slice(i, stop);
       } else {
         comments.push({
@@ -234,6 +258,7 @@ function python(script: string, input: string) {
 
 function pythonStrip(text: string, keep: RegExp[]) {
   const lines = text.split('\n');
+  const licence = licenceHeader(lines, /^\s*#/);
   const cut = new Map<number, number>();
   const found = JSON.parse(python(PY_COMMENTS, text)) as [
     number,
@@ -243,7 +268,7 @@ function pythonStrip(text: string, keep: RegExp[]) {
   for (const [row, col, comment] of found) {
     if (row === 1 && comment.startsWith('#!')) continue;
     if (row <= 2 && PYTHON_CODING.test(comment)) continue;
-    if (PYTHON_TOOL.test(comment)) continue;
+    if (PYTHON_TOOL.test(comment) || licence.has(row - 1)) continue;
     if (kept(comment.slice(1), keep)) continue;
     cut.set(row - 1, col);
   }
@@ -316,6 +341,12 @@ export function stripOther(
   let result: { text: string; removed: Removed[] };
   let proof = 'only whole comment lines removed';
   if (kind === 'shell') {
+    if (READS_ITSELF_BY_PATTERN.test(text))
+      return failed(
+        kind,
+        text,
+        'FAILED: the script reads its own lines with grep or awk, so its comments may be data',
+      );
     const shell = shellLines(text, keep);
     let removed = shell.removed;
     const before = bashCanPrettyPrint() ? shellCommands(text) : null;
@@ -363,12 +394,10 @@ export function stripOther(
     let removed: Set<number>;
     if (kind === 'sql') {
       removed = new Set<number>();
+      const licence = licenceHeader(lines, /^\s*--/);
       lines.forEach((line, i) => {
-        if (
-          !/^\s*--/.test(line) ||
-          /^\s*--(\+|>\s*statement-breakpoint)/.test(line)
-        )
-          return;
+        if (!/^\s*--(\s|$)/.test(line) || SQL_TOOL.test(line)) return;
+        if (licence.has(i)) return;
         if (!kept(commentText(line, '--'), keep)) removed.add(i);
       });
     } else {
@@ -402,7 +431,7 @@ export function stripOther(
     if (!same(tidy(lines, removed))) {
       const narrowed = blockByBlock(lines, removed, same);
       removed = narrowed.removed;
-      proof += ` (${narrowed.left} comment line(s) inside strings or heredocs left alone)`;
+      proof += ` (${narrowed.left} comment line(s) left alone, inside a string or a heredoc)`;
     }
     result = { text: tidy(lines, removed), removed: asBlocks(removed) };
   } else {
@@ -441,19 +470,30 @@ function meaningOf(file: string, kind: Kind, text: string) {
       lineComments: false,
       nest: false,
       triple: false,
+      tripleEscapes: false,
       templates: false,
+      css: true,
     });
   else if (kind === 'cstyle')
     found = cStyleMeaning(text, {
       lineComments: true,
       nest: ext === '.kt' || ext === '.kts',
       triple: true,
+      tripleEscapes: ext === '.java' || ext === '.gradle',
       templates: ext !== '.java',
+      groovy: ext === '.gradle',
     });
   else if (basename(file).startsWith('Dockerfile'))
     found = dockerfileMeaning(text);
   else found = confMeaning(text);
   return found.join('\u0000');
+}
+
+export function readByThisSkill(file: string, text: string) {
+  const kind = kindOf(file, text);
+  return (
+    kind === 'sql' || kind === 'css' || kind === 'cstyle' || kind === 'hash'
+  );
 }
 
 export function sameMeaning(file: string, before: string, after: string) {

@@ -47,6 +47,10 @@ for (const file of manifest.files)
   wanted.set(file.file, new Set(file.blocks.map((block) => block.line)));
 const seen = new Map<string, string>();
 const mark = (file: string, line: number, category: string) => {
+  if (!Number.isInteger(line))
+    return problems.push(
+      `${category}: ${file} has ${JSON.stringify(line)} where a line number goes`,
+    );
   if (!wanted.has(file))
     return problems.push(`${category}: ${file} is not in this batch`);
   if (!wanted.get(file)?.has(line))
@@ -67,7 +71,9 @@ for (const [file, lines] of Object.entries(sorted.T ?? {})) {
     problems.push(`T["${file}"] must be an array of line numbers`);
   else for (const line of lines) mark(file, line, 'T');
 }
-for (const stale of sorted.S ?? []) {
+if (sorted.S !== undefined && !Array.isArray(sorted.S))
+  problems.push('"S" must be an array');
+for (const stale of Array.isArray(sorted.S) ? sorted.S : []) {
   mark(stale.file, stale.line, 'S');
   if (!filled(stale.note))
     problems.push(`S ${stale.file}:${stale.line} needs a note`);

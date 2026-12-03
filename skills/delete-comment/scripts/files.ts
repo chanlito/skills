@@ -2,9 +2,16 @@
 // reads, the comments the project keeps, and the sweep's scratch folder.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { config, glob, root } from './config';
 
 export type Args = {
@@ -33,9 +40,11 @@ export function readArgs(argv: string[], usage: string, known: string[] = []) {
       flags.add(arg.slice(2));
     } else rest.push(arg);
   }
-  const folder = work ? resolve(work) : join(privateFolder(), repoName());
+  const folder = work
+    ? resolve(work)
+    : join(privateFolder(), `${repoName()}-${pathKey(root())}`);
   for (const dir of ['shards', 'sorted', 'result'])
-    mkdirSync(join(folder, dir), { recursive: true });
+    mkdirSync(join(folder, dir), { recursive: true, mode: 0o700 });
   return { flags, ignore, rest, work: folder } satisfies Args;
 }
 
@@ -56,8 +65,18 @@ function privateFolder() {
   return folder;
 }
 
+function pathKey(path: string) {
+  let hash = 5381;
+  for (const char of path) hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
+  return hash.toString(36);
+}
+
 export function scope(paths: string[], baseline: boolean) {
   if (!baseline) return paths;
+  if (paths.length) {
+    console.error('Pass paths or --baseline, not both.');
+    process.exit(2);
+  }
   const path = join(root(), 'eslint-comments-baseline.json');
   const files = (existsSync(path) ? Object.keys(readJson<object>(path)) : [])
     .map((file) => join(root(), file))
@@ -95,6 +114,10 @@ export function trackedFiles(paths: string[], ignore: RegExp[] = []) {
     process.exit(2);
   }
   const top = root();
+  const real = realpathSync(top);
+  const self = realpathSync(dirname(dirname(fileURLToPath(import.meta.url))));
+  const within = (path: string, folder: string) =>
+    path === folder || path.startsWith(folder + sep);
   const named = paths.map((p) => relative(top, resolve(p)) || '.');
   return git(
     '--literal-pathspecs',
@@ -108,7 +131,9 @@ export function trackedFiles(paths: string[], ignore: RegExp[] = []) {
     .filter((file) => {
       if (ignore.some((pattern) => pattern.test(file))) return false;
       const path = join(top, file);
-      return existsSync(path) && lstatSync(path).isFile();
+      if (!existsSync(path) || !lstatSync(path).isFile()) return false;
+      const actual = realpathSync(path);
+      return within(actual, real) && !within(actual, self);
     });
 }
 

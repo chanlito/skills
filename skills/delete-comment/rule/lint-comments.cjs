@@ -1,7 +1,7 @@
 'use strict';
 
 const { execFileSync, spawnSync } = require('node:child_process');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 
 const BASELINE = 'eslint-comments-baseline.json';
@@ -14,11 +14,20 @@ function total(baseline) {
   return count;
 }
 
-function verdict(before, after) {
+function verdict(before, after, existed) {
   const was = total(before);
   const now = total(after);
-  if (now <= was) return null;
-  return `${BASELINE} went up from ${was} to ${now} comments. It only goes down: take the new comment out, and record its reason in docs/adr/ or in an issue.`;
+  if (now > was) {
+    return `${BASELINE} went up from ${was} to ${now} comments. It only goes down: take the new comment out, and record its reason in docs/adr/ or in an issue.`;
+  }
+  for (const [file, rules] of Object.entries(after ?? {})) {
+    const allowed = total({ [file]: before?.[file] ?? {} });
+    const count = total({ [file]: rules });
+    if (count > allowed && (allowed > 0 || existed?.(file))) {
+      return `${BASELINE} allows ${file} ${count} comments, up from ${allowed}. A file's count only goes down: take the new comment out, and record its reason in docs/adr/ or in an issue.`;
+    }
+  }
+  return null;
 }
 
 function git(args) {
@@ -31,13 +40,15 @@ function known(ref) {
   );
 }
 
-function baselineAt(ref) {
+function forkOf(ref) {
   if (!known(ref) && ref.startsWith('origin/')) {
     const branch = ref.slice('origin/'.length);
+    const shallow =
+      git(['rev-parse', '--is-shallow-repository']).stdout.trim() === 'true';
     git([
       'fetch',
       '--quiet',
-      '--depth=1',
+      ...(shallow ? ['--depth=1'] : []),
       'origin',
       `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
     ]);
@@ -47,8 +58,18 @@ function baselineAt(ref) {
       `Cannot find ${ref} to compare ${BASELINE} with. Fetch it, or pass --base=<ref>.`,
     );
   }
-  const shown = git(['show', `${ref}:${BASELINE}`]);
+  const fork = git(['merge-base', ref, 'HEAD']);
+  const from = fork.status === 0 ? fork.stdout.trim() : ref;
+  return from;
+}
+
+function baselineAt(commit) {
+  const shown = git(['show', `${commit}:./${BASELINE}`]);
   return shown.status === 0 ? JSON.parse(shown.stdout) : null;
+}
+
+function existedAt(commit) {
+  return (file) => git(['cat-file', '-e', `${commit}:./${file}`]).status === 0;
 }
 
 function main(argv) {
@@ -78,15 +99,19 @@ function main(argv) {
   } catch (error) {
     return error.status ?? 1;
   }
-  let before;
+  let fork;
   try {
-    before = baselineAt(base);
+    fork = forkOf(base);
   } catch (error) {
     console.error(error.message);
     return 1;
   }
+  const before = baselineAt(fork);
   if (before === null) return 0;
-  const problem = verdict(before, JSON.parse(readFileSync(BASELINE, 'utf8')));
+  const after = existsSync(BASELINE)
+    ? JSON.parse(readFileSync(BASELINE, 'utf8'))
+    : {};
+  const problem = verdict(before, after, existedAt(fork));
   if (problem) console.error(problem);
   return problem ? 1 : 0;
 }
