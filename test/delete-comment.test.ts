@@ -124,7 +124,7 @@ test('prove names a file whose code changed', () => {
   );
 });
 
-test('a script that prints its header as help keeps the header', () => {
+test('a script that prints its own header is left whole, for the hand', () => {
   const script = [
     '#!/usr/bin/env bash',
     '# usage: tool.sh <thing>',
@@ -132,18 +132,21 @@ test('a script that prints its header as help keeps the header', () => {
     'set -u',
     '# a note about the next line',
     'sed -n \'2,/^set -u/{/^set -u/!p;}\' "$0"',
-    'cat <<EOF',
-    '# printed, part of the heredoc',
-    'EOF',
     '',
   ].join('\n');
   const dir = repo({ 'tool.sh': script }, 'none');
   const stripped = run(dir, 'strip.ts');
   expect(stripped.status).toBe(0);
-  const after = read(dir, 'tool.sh');
-  expect(after).toContain('# usage: tool.sh <thing>');
-  expect(after).toContain('# printed, part of the heredoc');
-  expect(after).not.toContain('a note about the next line');
+  expect(read(dir, 'tool.sh')).toBe(script);
+  expect(stripped.stdout).toContain(
+    'tool.sh: the script reads its own file or saves its own path',
+  );
+  write(dir, {
+    'tool.sh': script.replace('# a note about the next line\n', ''),
+  });
+  const proved = run(dir, 'prove.ts');
+  expect(proved.status).toBe(0);
+  expect(proved.stdout).toMatch(/no parser proves these[^\n]*\n {2}tool\.sh/);
 });
 
 test('YAML and shell comments go while comment lines inside a script string stay', () => {
@@ -349,7 +352,7 @@ test('the shipped rule and config lint a project, with a baseline that only goes
   expect(raised.stderr).toContain('went up from 0 to 1 comments');
 });
 
-test('SQL, Dockerfile and Kotlin are proven by their own reading, not by the stripper', () => {
+test('SQL, Dockerfile and Kotlin are listed and checked, and never written', () => {
   const sql = [
     '-- goes',
     "SELECT 'a",
@@ -375,15 +378,41 @@ test('SQL, Dockerfile and Kotlin are proven by their own reading, not by the str
     { 'db/a.sql': sql, Dockerfile: docker, 'src/a.kt': kotlin },
     'none',
   );
+  const folder = work();
+  const listed = run(dir, 'list.ts', '--work', folder);
+  expect(listed.stdout).toContain(
+    '2 file(s) in a language no parser here proves',
+  );
+  const manifest = JSON.parse(
+    readFileSync(join(folder, 'shards', `${firstBatch(folder)}.json`), 'utf8'),
+  ) as { files: { file: string; blocks: { line: number }[] }[] };
+  expect(
+    manifest.files.map(({ file, blocks }) => [file, blocks.map((b) => b.line)]),
+  ).toEqual([
+    ['Dockerfile', [3]],
+    ['db/a.sql', [1]],
+  ]);
+
   const stripped = run(dir, 'strip.ts');
-  expect(stripped.status).toBe(1);
+  expect(stripped.status).toBe(0);
+  expect(stripped.stdout).toContain('by hand (3)');
+  expect(stripped.stdout).toContain('db/a.sql: 1 comment(s)');
+  expect(stripped.stdout).toContain('Dockerfile: 1 comment(s)');
   expect(stripped.stdout).toContain(
-    'src/a.kt: FAILED: removing its comments would change what it reads as',
+    'src/a.kt: removing its comments would change what it reads as; find its comments by eye',
   );
   expect(read(dir, 'src/a.kt')).toBe(kotlin);
-  expect(read(dir, 'db/a.sql')).toBe(sql.replace('-- goes\n', ''));
-  expect(read(dir, 'Dockerfile')).toBe(docker.replace('# goes\n', ''));
-  expect(run(dir, 'prove.ts').stdout).toContain('2 other files');
+  expect(read(dir, 'db/a.sql')).toBe(sql);
+  expect(read(dir, 'Dockerfile')).toBe(docker);
+
+  write(dir, {
+    'db/a.sql': sql.replace('-- goes\n', ''),
+    Dockerfile: docker.replace('# goes\n', ''),
+  });
+  const byHand = run(dir, 'prove.ts');
+  expect(byHand.status).toBe(0);
+  expect(byHand.stdout).toContain('2 other files');
+  expect(byHand.stdout).toContain('no parser proves these');
 
   write(dir, { 'db/a.sql': sql.replace("b' AS x", "c' AS x") });
   const proved = run(dir, 'prove.ts');
@@ -474,7 +503,7 @@ test('ledger fails on an unsorted block, a bad site is named, and a re-list clea
   expect(read(folder, 'result/ledger.csv')).toBe('kept\n');
 });
 
-test('strings the readers know stay whole, and the ones they do not know leave the file alone', () => {
+test('the reader checks a hand edit, and says so when it cannot read a file', () => {
   const java = [
     'class A {',
     '  String s = """',
@@ -488,6 +517,14 @@ test('strings the readers know stay whole, and the ones they do not know leave t
   ].join('\n');
   const gradle = 'def u = $/http://example.com/$ // goes\n';
   const slashy = 'def glob = /*.txt/ // goes\ndef n = 1 /* goes */\n';
+  const escaped = "def p = name.replaceAll(/\\//, '.') // goes\n";
+  const named = [
+    'class T {',
+    "  fun `reads a // b and it's fine`() {}",
+    '  // goes',
+    '}',
+    '',
+  ].join('\n');
   const oracle = [
     "SELECT q'[don't",
     '-- keep me',
@@ -499,49 +536,60 @@ test('strings the readers know stay whole, and the ones they do not know leave t
   const css =
     'a { background: url( /*x*/ ); }\n/* goes */\nb { color: red; }\n';
   const conf = '# goes\npassword = abc #def\n';
-  const dir = repo(
-    {
-      'A.java': java,
-      'build.gradle': gradle,
-      'glob.gradle': slashy,
-      'q.sql': oracle,
-      'm.sql': mysql,
-      'n.sql': minus,
-      'a.css': css,
-      'app.conf': conf,
-    },
-    'none',
-  );
+  const files = {
+    'A.java': java,
+    'build.gradle': gradle,
+    'glob.gradle': slashy,
+    'esc.gradle': escaped,
+    'T.kt': named,
+    'q.sql': oracle,
+    'm.sql': mysql,
+    'n.sql': minus,
+    'a.css': css,
+    'app.conf': conf,
+  };
+  const dir = repo(files, 'none');
   const stripped = run(dir, 'strip.ts');
-  expect(stripped.status).toBe(1);
-  expect(read(dir, 'A.java')).toBe(java);
-  expect(read(dir, 'build.gradle')).toBe(gradle);
-  expect(read(dir, 'glob.gradle')).toBe(slashy);
-  expect(read(dir, 'q.sql')).toBe(oracle);
-  expect(read(dir, 'm.sql')).toBe(mysql);
-  expect(read(dir, 'n.sql')).toBe(minus.replace('-- goes\n', ''));
-  expect(read(dir, 'a.css')).toBe(css);
-  expect(read(dir, 'app.conf')).toBe(conf.replace('# goes\n', ''));
+  expect(stripped.status).toBe(0);
+  for (const [file, text] of Object.entries(files))
+    expect(read(dir, file)).toBe(text);
   for (const file of [
     'A.java',
     'build.gradle',
     'glob.gradle',
+    'esc.gradle',
+    'T.kt',
     'm.sql',
     'a.css',
   ])
-    expect(stripped.stdout).toContain(`${file}: FAILED`);
+    expect(stripped.stdout).toMatch(
+      new RegExp(`${file}: [^\\n]*; find its comments by eye`),
+    );
+  expect(stripped.stdout).toContain(
+    "esc.gradle: can't read it (An escaped slash",
+  );
+  expect(stripped.stdout).toContain('n.sql: 1 comment(s)');
+  expect(stripped.stdout).toContain('app.conf: 1 comment(s)');
+  expect(stripped.stdout).not.toContain('q.sql');
 
+  write(dir, {
+    'n.sql': minus.replace('-- goes\n', ''),
+    'app.conf': conf.replace('# goes\n', ''),
+    'T.kt': named.replace('  // goes\n', ''),
+  });
   const proved = run(dir, 'prove.ts');
   expect(proved.status).toBe(0);
-  expect(proved.stdout).toContain("read by this skill's own reader");
+  expect(proved.stdout).toContain('3 other files');
+  expect(proved.stdout).toContain('no parser proves these');
   write(dir, {
     'n.sql': read(dir, 'n.sql').replace('--1;', '--2;'),
     'app.conf': read(dir, 'app.conf').replace('#def', '#xyz'),
     'A.java': read(dir, 'A.java').replace('// not a comment', '// changed'),
+    'T.kt': read(dir, 'T.kt').replace('a // b', 'a // c'),
   });
   const changed = run(dir, 'prove.ts');
   expect(changed.status).toBe(1);
-  expect(changed.stdout).toContain('MORE THAN COMMENTS CHANGED (3)');
+  expect(changed.stdout).toContain('MORE THAN COMMENTS CHANGED (4)');
 });
 
 test('licence headers stay, in every language', () => {
@@ -558,19 +606,39 @@ test('licence headers stay, in every language', () => {
   expect(read(dir, 'run.sh')).toBe(shell.replace('# goes\n', ''));
 });
 
-test('a script that greps its own lines is left alone, and a refusal is never silent', () => {
-  const script =
-    '#!/bin/sh\n## usage: run.sh\necho hi\n## more help\ngrep \'^##\' "${0}"\n';
+test('a script that reads its own file is left whole, and one that only finds its folder is stripped', () => {
+  const reads = {
+    'grep.sh':
+      '#!/bin/sh\n## usage: run.sh\necho hi\n## more help\ngrep \'^##\' "${0}"\n',
+    'sed.sh': '#!/bin/sh\n## usage\nsed -n \'s/^## //p\' "$0"\n# a note\n',
+    'awk.sh': "#!/bin/sh\n#: usage\nawk '/^#:/' $0\n# a note\n",
+    'loop.sh':
+      '#!/bin/bash\n# help\nwhile read -r line; do echo "$line"; done < "$0"\n',
+    'named.sh': '#!/bin/bash\n# help\nself="$0"\ngrep \'^#\' "$self"\n',
+    'split.sh': '#!/bin/bash\n# help\nsed -n 2p \\\n  "${BASH_SOURCE[0]}"\n',
+    'apostrophe.sh':
+      '#!/bin/sh\n# help\necho "don\'t"; cat "$0" | grep -v \'^#\'\n',
+  };
+  const folder =
+    '#!/bin/bash\n# goes\ncd "$(dirname "${BASH_SOURCE[0]}")"\necho "usage: $0 <file>"\nawk \'{ print $0 }\' list.txt\n';
   const kotlin = '// goes\nval s = "unterminated\n';
-  const dir = repo({ 'run.sh': script, 'src/a.kt': kotlin }, 'none');
-  const stripped = run(dir, 'strip.ts');
-  expect(stripped.status).toBe(1);
-  expect(stripped.stdout).toContain(
-    'run.sh: FAILED: the script reads its own lines',
+  const dir = repo(
+    { ...reads, 'folder.sh': folder, 'src/a.kt': kotlin },
+    'none',
   );
-  expect(stripped.stdout).toContain('src/a.kt: FAILED');
-  expect(read(dir, 'run.sh')).toBe(script);
+  const stripped = run(dir, 'strip.ts');
+  expect(stripped.status).toBe(0);
+  for (const [file, text] of Object.entries(reads)) {
+    expect(read(dir, file)).toBe(text);
+    expect(stripped.stdout).toContain(
+      `${file}: the script reads its own file or saves its own path`,
+    );
+  }
+  expect(stripped.stdout).toMatch(
+    /src\/a\.kt: [^\n]*; find its comments by eye/,
+  );
   expect(read(dir, 'src/a.kt')).toBe(kotlin);
+  expect(read(dir, 'folder.sh')).toBe(folder.replace('# goes\n', ''));
 });
 
 test('a file reached through a symlinked folder is never written, and paths with --baseline are refused', () => {

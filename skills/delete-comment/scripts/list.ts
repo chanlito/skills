@@ -65,6 +65,7 @@ const count = (kind: string, key: keyof Totals, n: number) => {
 };
 const unreadable: string[] = [];
 const units: Unit[] = [];
+let byHand = 0;
 
 function blocksOf(comments: Found[], lines: string[]) {
   const blocks: (Block & { joins: boolean })[] = [];
@@ -157,6 +158,9 @@ for (const file of files) {
           joins: comment.whole && comment.line === comment.endLine,
         }));
     if (stripped.failed) unreadable.push(`${file}: ${stripped.proof}`);
+    else if (stripped.byHand && stripped.kind === 'shell')
+      unreadable.push(`${file}: ${stripped.proof}`);
+    else if (stripped.byHand && comments.length) byHand++;
   }
   count(kind, 'files', 1);
   if (!comments.length) continue;
@@ -250,6 +254,10 @@ console.table({ ...totals, TOTAL: all });
 console.log(
   'comments = comments to sort, kept = comments a tool reads, lines = whole lines the repo sheds when they go',
 );
+if (byHand)
+  console.log(
+    `${byHand} file(s) in a language no parser here proves (sql, css, cstyle, hash): sorted like the rest, then removed by hand; strip.ts names them`,
+  );
 if (unreadable.length)
   console.log(
     `not read (${unreadable.length}):\n  ${unreadable.slice(0, 20).join('\n  ')}`,

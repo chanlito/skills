@@ -32,7 +32,7 @@ Tie-breaks:
 - A comment that is part history and part reason: sort it by the part that still matters. Pure history is S.
 - One block that holds a tautology and a decision: D (record only the decision).
 
-Do not sort by length or tone. Long, careful comments are often T. A directive a tool reads, a comment that is the only content of an empty block, and a header a script prints are not in your manifest; if a block in your manifest turns out to be one (for example `eslint-disable`), put it in T.
+Do not sort by length or tone. Long, careful comments are often T. A directive a tool reads, a comment that is the only content of an empty block, and the comments of a shell script that reads its own file are not in your manifest; if a block in your manifest turns out to be one (for example `eslint-disable`), put it in T.
 
 ## What to write for E and D
 

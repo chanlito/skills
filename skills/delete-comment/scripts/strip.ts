@@ -1,6 +1,8 @@
 // Deletes every comment a tool doesn't read, in the repo or the paths named,
-// and writes a file only when it still means the same program. Run it from
-// the repo's root, with the same paths as list.ts.
+// and writes a file only when a parser proves it still means the same
+// program. A language with no parser here is never written: its files are
+// named for removing by hand. Run it from the repo's root, with the same
+// paths as list.ts.
 //
 //   bun scripts/strip.ts [paths…]          strip
 //   bun scripts/strip.ts [paths…] --dry    say what it would do
@@ -48,6 +50,7 @@ const keep = keepPatterns();
 const done = { files: 0, comments: 0, kept: 0 };
 const refused: string[] = [];
 const notes: string[] = [];
+const byHand: string[] = [];
 for (const file of files) {
   const path = join(top, file);
   let text: string;
@@ -107,15 +110,23 @@ for (const file of files) {
     continue;
   }
   if (!stripped) continue;
+  if (stripped.byHand) {
+    if (stripped.failed)
+      byHand.push(
+        `${file}: ${stripped.proof.replace(/^FAILED: /, '')}; find its comments by eye`,
+      );
+    else if (stripped.removed.length)
+      byHand.push(`${file}: ${stripped.removed.length} comment(s)`);
+    else if (stripped.kind === 'shell')
+      byHand.push(`${file}: ${stripped.proof}`);
+    continue;
+  }
   if (stripped.failed) {
     refused.push(`${file}: ${stripped.proof}`);
     continue;
   }
   if (!stripped.removed.length) continue;
-  if (
-    stripped.proof.includes('left alone') ||
-    stripped.proof.includes('header kept')
-  )
+  if (stripped.proof.includes('left alone'))
     notes.push(`${file}: ${stripped.proof}`);
   done.files++;
   done.comments += stripped.removed.length;
@@ -126,6 +137,10 @@ console.log(
 );
 if (notes.length)
   console.log(`notes (${notes.length}):\n  ${notes.slice(0, 80).join('\n  ')}`);
+if (byHand.length)
+  console.log(
+    `by hand (${byHand.length}): no parser here proves these files, so they are not written. Remove their sorted comments yourself; prove.ts then checks them with this skill's reader and lists them for a read of their diff.\n  ${byHand.join('\n  ')}`,
+  );
 if (refused.length)
   console.log(`left untouched (${refused.length}):\n  ${refused.join('\n  ')}`);
 if (!dry)

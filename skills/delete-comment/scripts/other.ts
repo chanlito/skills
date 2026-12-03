@@ -1,6 +1,8 @@
-// Every other language: shell, YAML, Python, SQL, CSS, Kotlin and Java,
-// Dockerfiles and config. Each strips its own way and has its own proof
-// that the file means the same without its comments.
+// Every other language. Shell, YAML and Python have a parser that proves
+// the file means the same without its comments, so they are stripped. SQL,
+// CSS, Kotlin, Java, Gradle, Dockerfiles and config have none here: their
+// comments are found for sorting and removed by hand, and this skill's
+// reader only checks the result.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,12 +25,18 @@ export type Stripped = {
   removed: Removed[];
   proof: string;
   failed: boolean;
+  byHand: boolean;
 };
 
-const PRINTS_ITS_OWN_HEADER =
-  /\b(sed|awk|grep|head|tail|cat)\b[^\n]*\$\{?(0\b|BASH_SOURCE)/;
-const READS_ITSELF_BY_PATTERN =
-  /\bgrep\b[^\n]*\$\{?(0\b|BASH_SOURCE)|\bawk\b[^\n]*("\$\{?0\}?"|\$\{?BASH_SOURCE)/;
+const OWN_PATH = /(?<!\\)\$\{?(0\b|BASH_SOURCE)/;
+const OWN_FOLDER_OR_NAME =
+  /\b(dirname|basename)\s+(--\s+)?"?\$\{?(0|BASH_SOURCE(\[0\])?)\}?"?|\$\{(0|BASH_SOURCE(\[0\])?)(%|##)[^}]*\}/g;
+const READS_A_FILE =
+  /\b(sed|awk|grep|head|tail|tac|cat|nl|cut|tr|wc|sort|read|mapfile|readarray|source|xargs|perl|python3?|ruby|node|bun)\b|<(?![\w.-]+>)|(^|[\s;&|(])\.\s/;
+const NAMES_A_VARIABLE =
+  /^\s*((readonly|local|export|declare|typeset)\s+(-\w+\s+)*)?\w+=/;
+const READS_ITS_OWN_FILE =
+  'the script reads its own file or saves its own path, so its comments may be data';
 const LICENCE =
   /Copyright\s*(\([cC]\)|©|\d{4})|SPDX-License-Identifier|Licensed under\b|@license\b|@preserve\b/;
 const HEREDOC = /<<(-?)\s*(['"]?)\\?([A-Za-z_][A-Za-z0-9_]*)\2/;
@@ -43,6 +51,42 @@ const SQL_TOOL =
   /^\s*--\s*(sqlfluff:|noqa\b|liquibase\b|changeset\b|rollback\b|precondition)/i;
 const C_TOOL =
   /^[\s*]*(!|stylelint-|csslint\s|prettier-ignore\b|ktlint-(disable|enable)\b|noinspection\s|@formatter:|detekt:|checkstyle:|CHECKSTYLE:|spotless:|NOSONAR\b|NOLINT\b|[#@]\s*sourceMappingURL=)/;
+
+function outsideSingleQuotes(line: string) {
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote === "'") {
+      if (c === "'") quote = '';
+    } else if (c === '\\') {
+      out += line.slice(i, i + 2);
+      i++;
+    } else if (c === '"') {
+      quote = quote ? '' : '"';
+      out += c;
+    } else if (c === "'" && !quote) {
+      quote = "'";
+    } else {
+      out += c;
+    }
+  }
+  return quote ? line : out;
+}
+
+export function readsItsOwnFile(text: string) {
+  return text
+    .replace(/\\\n/g, ' ')
+    .split('\n')
+    .some((line) => {
+      if (/^\s*#/.test(line)) return false;
+      const bare = outsideSingleQuotes(line).replace(OWN_FOLDER_OR_NAME, '');
+      return (
+        OWN_PATH.test(bare) &&
+        (READS_A_FILE.test(line) || NAMES_A_VARIABLE.test(bare))
+      );
+    });
+}
 
 function licenceHeader(lines: string[], marker: RegExp) {
   const header = new Set<number>();
@@ -129,12 +173,6 @@ function shellLines(text: string, keep: RegExp[]) {
   const removed = new Set<number>();
   let heredoc: { tabs: boolean; word: string } | null = null;
   const licence = licenceHeader(lines, /^\s*#/);
-  let headerEnds = 0;
-  if (PRINTS_ITS_OWN_HEADER.test(text)) {
-    headerEnds = 1;
-    while (headerEnds < lines.length && lines[headerEnds].startsWith('#'))
-      headerEnds++;
-  }
   lines.forEach((line, i) => {
     if (heredoc) {
       const probe = heredoc.tabs ? line.replace(/^\t+/, '') : line;
@@ -143,8 +181,7 @@ function shellLines(text: string, keep: RegExp[]) {
     }
     if (/^\s*#/.test(line)) {
       if (i === 0 && line.startsWith('#!')) return;
-      if (i < headerEnds || licence.has(i)) return;
-      if (HASH_TOOL.test(line)) return;
+      if (licence.has(i) || HASH_TOOL.test(line)) return;
       if (kept(commentText(line, '#'), keep)) return;
       removed.add(i);
       return;
@@ -153,7 +190,7 @@ function shellLines(text: string, keep: RegExp[]) {
     if (opener && !/<<</.test(line))
       heredoc = { tabs: opener[1] === '-', word: opener[3] };
   });
-  return { lines, removed, keptHeader: headerEnds > 1 };
+  return { lines, removed };
 }
 
 function cStyle(
@@ -341,12 +378,15 @@ export function stripOther(
   let result: { text: string; removed: Removed[] };
   let proof = 'only whole comment lines removed';
   if (kind === 'shell') {
-    if (READS_ITSELF_BY_PATTERN.test(text))
-      return failed(
+    if (readsItsOwnFile(text))
+      return {
         kind,
         text,
-        'FAILED: the script reads its own lines with grep or awk, so its comments may be data',
-      );
+        removed: [],
+        proof: READS_ITS_OWN_FILE,
+        failed: false,
+        byHand: true,
+      };
     const shell = shellLines(text, keep);
     let removed = shell.removed;
     const before = bashCanPrettyPrint() ? shellCommands(text) : null;
@@ -365,7 +405,6 @@ export function stripOther(
       removed = narrowed.removed;
       proof = `bash parses to the same commands (${narrowed.left} comment line(s) inside strings left alone)`;
     }
-    if (shell.keptHeader) proof += '; header kept, the script prints it';
     result = { text: tidy(shell.lines, removed), removed: asBlocks(removed) };
   } else if (kind === 'yaml') {
     const yaml = hashLines(text, keep, () => false);
@@ -454,11 +493,19 @@ export function stripOther(
       : 'FAILED: removing its comments would change what it reads as';
   }
   if (text.endsWith('\n') && !result.text.endsWith('\n')) result.text += '\n';
-  return { kind, ...result, proof, failed: proof.startsWith('FAILED') };
+  return {
+    kind,
+    ...result,
+    proof,
+    failed: proof.startsWith('FAILED'),
+    byHand: NO_PARSER.has(kind),
+  };
 }
 
+const NO_PARSER = new Set<Kind>(['sql', 'css', 'cstyle', 'hash']);
+
 function failed(kind: Kind, text: string, proof: string): Stripped {
-  return { kind, text, removed: [], proof, failed: true };
+  return { kind, text, removed: [], proof, failed: true, byHand: true };
 }
 
 function meaningOf(file: string, kind: Kind, text: string) {
@@ -478,6 +525,7 @@ function meaningOf(file: string, kind: Kind, text: string) {
     found = cStyleMeaning(text, {
       lineComments: true,
       nest: ext === '.kt' || ext === '.kts',
+      backticks: ext === '.kt' || ext === '.kts',
       triple: true,
       tripleEscapes: ext === '.java' || ext === '.gradle',
       templates: ext !== '.java',
@@ -489,11 +537,10 @@ function meaningOf(file: string, kind: Kind, text: string) {
   return found.join('\u0000');
 }
 
-export function readByThisSkill(file: string, text: string) {
+export function noParserProves(file: string, text: string) {
   const kind = kindOf(file, text);
-  return (
-    kind === 'sql' || kind === 'css' || kind === 'cstyle' || kind === 'hash'
-  );
+  if (!kind) return false;
+  return NO_PARSER.has(kind) || (kind === 'shell' && readsItsOwnFile(text));
 }
 
 export function sameMeaning(file: string, before: string, after: string) {

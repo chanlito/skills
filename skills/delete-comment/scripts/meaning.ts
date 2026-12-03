@@ -1,7 +1,8 @@
 // What a SQL, CSS, Kotlin, Java, Gradle, Dockerfile or config file means,
 // as the tokens left once its comments are set aside, with strings,
-// heredocs and hints kept whole. It shares no code with the stripper, so
-// it can catch the stripper's mistakes. It throws when it can't finish.
+// heredocs and hints kept whole. It is a reader, not a parser: it checks
+// an edit made by hand and never decides what gets written. It throws
+// when it can't finish.
 
 type Options = {
   lineComments: boolean;
@@ -11,6 +12,7 @@ type Options = {
   templates: boolean;
   css?: boolean;
   groovy?: boolean;
+  backticks?: boolean;
 };
 
 const lineOf = (text: string, at: number) =>
@@ -109,6 +111,15 @@ export function cStyleMeaning(text: string, options: Options) {
   return tokens(text, (i) => {
     if (options.groovy && text.startsWith('$/', i))
       throw unknown('A dollar-slashy string', i, text);
+    if (options.groovy && text[i] === '\\' && text[i + 1] === '/')
+      throw unknown('An escaped slash', i, text);
+    if (options.backticks && text[i] === '`') {
+      const end = text.indexOf('`', i + 1);
+      const line = text.indexOf('\n', i);
+      if (end < 0 || (line >= 0 && line < end))
+        throw unfinished('A backtick name', i, text);
+      return end + 1;
+    }
     if (options.lineComments && text.startsWith('//', i)) {
       const end = text.indexOf('\n', i);
       return -(end < 0 ? text.length : end);

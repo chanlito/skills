@@ -9,7 +9,7 @@ import { extname, join } from 'node:path';
 import { root } from './config';
 import { git, readArgs } from './files';
 import { JS_EXT, parserFor, sameProgram } from './js';
-import { readByThisSkill, sameMeaning } from './other';
+import { noParserProves, sameMeaning } from './other';
 
 const { rest } = readArgs(process.argv.slice(2), 'prove.ts [base]');
 const [base = 'HEAD'] = rest;
@@ -64,7 +64,7 @@ for (const file of changed) {
     if (same === null) unchecked.push(file);
     else if (same) {
       proven.other++;
-      if (readByThisSkill(file, before)) readHere.push(file);
+      if (noParserProves(file, before)) readHere.push(file);
     } else changedCode.push(file);
   } catch (error) {
     changedCode.push(`${file}: ${(error as Error).message.slice(0, 160)}`);
@@ -79,7 +79,7 @@ if (changedCode.length)
   );
 if (readHere.length)
   console.log(
-    `read by this skill's own reader, not by the language's parser, so read their diff too (${readHere.length}):\n  ${readHere.join('\n  ')}`,
+    `no parser proves these (this skill's own reader checked them, or the script reads its own file), so read their diff too (${readHere.length}):\n  ${readHere.join('\n  ')}`,
   );
 if (unchecked.length)
   console.log(
