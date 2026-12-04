@@ -113,15 +113,22 @@ export type Config = {
   };
   comments: {
     /**
-     * Files whose comments no-comments leaves alone (globs), such as
-     * generated or vendored code. A project's list adds to the defaults.
+     * Files whose comments no-comments and delete-comment leave alone
+     * (globs), such as generated or vendored code. A project's list adds to
+     * the defaults.
      */
     ignore: string[];
     /**
      * Regular expressions for comments a tool or a project rule reads, so
-     * no-comments lists them as kept.
+     * no-comments lists them as kept and delete-comment leaves them.
      */
     keep: string[];
+    /**
+     * The project's ESLint rule that bans comments, whose isToolComment
+     * delete-comment uses. Empty: tools/eslint/no-comments.{cjs,js}, or the
+     * skill's own copy when the project has none.
+     */
+    rule: string;
   };
 };
 
@@ -292,6 +299,7 @@ export const DEFAULTS: Config = {
       '**/vendor/**',
     ],
     keep: [],
+    rule: '',
   },
 };
 
