@@ -1,6 +1,6 @@
 // Reads what a PR's description says about its reviews: the round lines in
 // its Review section, its tier and, on a fix, where the bug escaped from.
-// stats.ts adds them up over a repo's merged PRs.
+// stats() adds them up, and stats.ts prints that for a repo's merged PRs.
 //
 // A round is a line of its own under "## Review": "Round", its number, what
 // ran it in brackets, a colon, what it found, then what became of that.
@@ -63,13 +63,15 @@ const PR_REF = new RegExp(
   String.raw`${PR_URL.source}|[\w.-]+\/[\w.-]+#\d+|#\d+`,
   'g',
 );
+const LINKED_PR = new RegExp(String.raw`\[[^\]]*\]\((${PR_URL.source})\)`, 'g');
 
 const withoutHtmlComments = (body: string | null) =>
   (body ?? '').replace(/<!--[\s\S]*?-->/g, '');
 
 /**
- * The lines under "## Review", up to the next heading of that level. What
- * sits in a code block is left out: it shows a line, it doesn't record one.
+ * The lines under "## Review", up to the next heading of that level or the
+ * one above. What sits in a code block is left out: it shows a line, it
+ * doesn't record one.
  */
 export function reviewSection(body: string | null) {
   const lines = withoutHtmlComments(body).split(/\r?\n/);
@@ -140,30 +142,29 @@ export function isFix(title: string) {
 }
 
 function prRefs(said: string) {
-  const all = (said.match(PR_REF) ?? []).map((ref) =>
-    ref.replace(new RegExp(`^${PR_URL.source}$`), '$1#$2'),
-  );
-  const full = all.filter((ref) => !ref.startsWith('#'));
+  const linksAsTheirAddress = said.replace(LINKED_PR, '$1');
+  const refs = linksAsTheirAddress.match(PR_REF) ?? [];
   return [
     ...new Set(
-      all.filter(
-        (ref) => !ref.startsWith('#') || !full.some((f) => f.endsWith(ref)),
-      ),
+      refs.map((ref) => ref.replace(new RegExp(`^${PR_URL.source}$`), '$1#$2')),
     ),
   ];
+}
+
+function kindNamedFirst(said: string): Escape['kind'] | null {
+  const refAt = said.search(new RegExp(PR_REF.source));
+  const phrase = /\b(not ours|always there)\b/i.exec(said);
+  const phraseComesFirst =
+    phrase !== null && (refAt < 0 || phrase.index < refAt);
+  if (phraseComesFirst)
+    return phrase[1].toLowerCase() as 'not ours' | 'always there';
+  return refAt >= 0 ? 'pr' : null;
 }
 
 export function escaped(body: string | null): Escape | null {
   const said = ESCAPED.exec(withoutHtmlComments(body))?.[1].trim();
   if (!said) return null;
-  const refAt = said.search(new RegExp(PR_REF.source));
-  const phrase = /\b(not ours|always there)\b/i.exec(said);
-  const kind =
-    phrase && (refAt < 0 || phrase.index < refAt)
-      ? (phrase[1].toLowerCase() as 'not ours' | 'always there')
-      : refAt >= 0
-        ? 'pr'
-        : null;
+  const kind = kindNamedFirst(said);
   if (!kind) return null;
   const caught = /caught it\W*(yes|no)\b/i.exec(said)?.[1].toLowerCase();
   return {

@@ -196,6 +196,13 @@ test('escaped: the PR named, not ours, always there, and whether a review could 
   expect(
     escaped(line('#45, where the check that was always there got removed')),
   ).toEqual({ kind: 'pr', from: ['#45'], catchable: null });
+  expect(escaped(line('#12 here and acme/api#12 there'))?.from).toEqual([
+    '#12',
+    'acme/api#12',
+  ]);
+  expect(
+    escaped(line('[the export PR](https://github.com/acme/app/pull/31)'))?.from,
+  ).toEqual(['acme/app#31']);
   expect(
     escaped(body('Medium', '2. Escaped from (fix PRs only): #3'))?.from,
   ).toEqual(['#3']);
