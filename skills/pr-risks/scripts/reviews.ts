@@ -33,7 +33,6 @@ export type Round = {
 };
 
 export type Escape = {
-  /** "pr" when the line names the PR that let the bug through. */
   kind: 'pr' | 'not ours' | 'always there';
   /** As "#12" or "owner/name#12", each once. */
   from: string[];
@@ -115,7 +114,6 @@ function roundOf(line: string): Round | null {
   };
 }
 
-/** The rounds a description records, in the order they were written. */
 export function rounds(body: string | null): Round[] {
   return reviewSection(body)
     .map(roundOf)
@@ -146,7 +144,6 @@ function prRefs(said: string) {
     ref.replace(new RegExp(`^${PR_URL.source}$`), '$1#$2'),
   );
   const full = all.filter((ref) => !ref.startsWith('#'));
-  // A link's text and its address name one PR: "[#12](…/pull/12)".
   return [
     ...new Set(
       all.filter(
@@ -156,13 +153,11 @@ function prRefs(said: string) {
   ];
 }
 
-/** Where a fix says its bug escaped from, or null when it doesn't say. */
 export function escaped(body: string | null): Escape | null {
   const said = ESCAPED.exec(withoutHtmlComments(body))?.[1].trim();
   if (!said) return null;
   const refAt = said.search(new RegExp(PR_REF.source));
   const phrase = /\b(not ours|always there)\b/i.exec(said);
-  // Whichever comes first is the answer; what follows only explains it.
   const kind =
     phrase && (refAt < 0 || phrase.index < refAt)
       ? (phrase[1].toLowerCase() as 'not ours' | 'always there')
@@ -178,7 +173,6 @@ export function escaped(body: string | null): Escape | null {
   };
 }
 
-/** The merged PRs among these, newest merge first, cut to a day and a count. */
 export function newestMerged<T extends Pr>(
   prs: T[],
   limit: number,
