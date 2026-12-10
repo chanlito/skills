@@ -48,14 +48,14 @@ Fix a finding only when it shows how to see it fail (the input and the wrong res
 
 Pre-existing problems are listed in the PR's Review section, or become issues where the project files them. They are not part of this PR. An agent's approval never counts as a person's.
 
-Record each round as one line in the PR's Review section, in this shape, so the rounds can be counted (step 4):
+Record each round on a line of its own under the PR's `## Review` heading, in this shape, so the rounds can be counted (step 4):
 
 ```
 Round 1 (/code-review high): 5 important, 2 nits, 1 pre-existing. Fixed 5, wrong 1, left 2.
 Round 2 (/code-review high): nothing found.
 ```
 
-The brackets say what ran the round. Every finding ends as fixed, wrong (it wasn't a problem) or left (a nit or a pre-existing problem you didn't fix), so the two halves add up. Under the lines, say in a sentence or two what the Important ones were.
+The brackets say what ran the round. Every finding ends as fixed, wrong (it wasn't a problem) or left (a nit or a pre-existing problem you didn't fix), so the two halves add up. Only a line that starts with `Round` and keeps this shape is counted, so don't put a round on the checkbox's line or fold it into a sentence. Under the lines, say in a sentence or two what the Important ones were.
 
 Put the tier near the top of the PR, like `**Tier:** High`, and add the label (`risk:low`, `risk:medium` or `risk:high` by default). The label already shows on the PR and the reason is in the config, so don't repeat them in the body. The pr-writing skill fills in the tier.
 
@@ -69,7 +69,7 @@ It reads the Review section of the repo's merged PRs (with `gh api`, so the gh C
 
 - the share that passed in one round, and the PRs that used every round their tier allows,
 - how many findings were fixed, wrong or left, and what ran the rounds,
-- the Medium and High PRs merged with no round line,
+- the Medium and High PRs merged with no round line, and the PRs with a line that starts with a round but isn't in the shape (those aren't counted, so fix the line and run it again),
 - where the bugs behind fix PRs escaped from (the "Escaped from" line the pr-writing skill puts on a fix).
 
 `--since 2026-01-31` and `--limit 300` choose the PRs, `--base dev` reads PRs into another branch, and `--json` is for scripts.

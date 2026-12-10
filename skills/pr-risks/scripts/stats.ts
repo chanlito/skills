@@ -52,12 +52,28 @@ const from = flag('from');
 const name = flag('repo') || repo();
 const base = flag('base') || config().base.replace(/^origin\//, '');
 
+const textOrNone = (value: unknown) =>
+  value === null || typeof value === 'string';
+const isPr = (entry: unknown): entry is Pr => {
+  const pr = entry as Pr | null;
+  return (
+    typeof pr === 'object' &&
+    pr !== null &&
+    typeof pr.number === 'number' &&
+    typeof pr.title === 'string' &&
+    textOrNone(pr.body) &&
+    textOrNone(pr.merged_at)
+  );
+};
+
 function savedPrs(): Pr[] {
   try {
     const list = JSON.parse(readFileSync(from, 'utf8'));
-    if (Array.isArray(list)) return list;
+    if (Array.isArray(list) && list.every(isPr)) return list;
   } catch {}
-  return fail(`Couldn't read a list of PRs from ${from}.`);
+  return fail(
+    `Couldn't read a list of PRs from ${from}: it has to be what gh api gives for a repo's pulls.`,
+  );
 }
 
 function fetchPrs(): Pr[] {
@@ -74,7 +90,8 @@ function fetchPrs(): Pr[] {
     let list: typeof found;
     try {
       list = JSON.parse(got.stdout);
-      if (!Array.isArray(list)) throw new Error('not a list');
+      if (!Array.isArray(list) || !list.every(isPr))
+        throw new Error('not a list of PRs');
     } catch {
       return fail(
         `Couldn't read the PRs of ${name || 'this repo'} with gh api: is gh installed and signed in? ${got.stderr ?? ''}`,
@@ -109,6 +126,10 @@ function print(s: Stats) {
   if (s.noLine.length)
     console.log(
       `  Medium or High with no round line: ${s.noLine.length}: ${list(s.noLine)}`,
+    );
+  if (s.nearMiss.length)
+    console.log(
+      `  ! With a line that starts with a round but is not in the shape, so not counted: ${s.nearMiss.length}: ${list(s.nearMiss)}`,
     );
   if (!s.counted) {
     console.log(

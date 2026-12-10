@@ -46,7 +46,7 @@ It prints the project's PR template (or this skill's `template.md` when there's 
 - **Summary:** one or two sentences on what someone using it would notice, then the smallest picture that makes the point. Not a list of files.
 - **Evidence:** before and after.
 - **Merge danger:** the door and the blast radius.
-- **Review:** one line per round in the shape the pr-risks skill gives (`Round 1 (/code-review high): 5 important, 2 nits, 1 pre-existing. Fixed 5, wrong 1, left 2.`), a sentence or two on what the important ones were, and the Skills line (step 6).
+- **Review:** each round on a line of its own, in the shape the pr-risks skill gives (`Round 1 (/code-review high): 5 important, 2 nits, 1 pre-existing. Fixed 5, wrong 1, left 2.`), a sentence or two on what the important ones were, and the Skills line (step 6).
 - **Escaped from**, on a PR that fixes a bug: the PR that let the bug through, or "not ours" when another system caused it, or "always there" when no PR of this project brought it in, then whether a review could have caught it. These lines are the list of escaped bugs the reviews are measured against (pr-risks' `stats.ts`). Delete the line on a PR that fixes no bug.
 
 Keep the PR description up to date when the change changes.

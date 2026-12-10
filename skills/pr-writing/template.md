@@ -24,7 +24,7 @@
 
 ## Review
 
-<!-- Under Code review, one line per round in this shape, then a sentence or two on what the important ones were:
+<!-- Under Code review, each round on a line of its own in this shape, then a sentence or two on what the important ones were:
      Round 1 (/code-review high): 5 important, 2 nits, 1 pre-existing. Fixed 5, wrong 1, left 2. -->
 
 - [ ] Code review (Medium and High):
