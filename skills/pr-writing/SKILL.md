@@ -30,7 +30,7 @@ The checks are slow, so a bad branch name or commit subject stops it before they
 ## 4. Get the tier and the proof
 
 - The tier and the reviews it calls for come from the **pr-risks** skill. Follow it.
-- For Medium and High changes with a screen, the screenshots come from the **pr-proof** skill. Follow it and keep the Markdown it prints.
+- Every change with a screen gets screenshots, whatever its tier, whenever they can be taken: from the **pr-proof** skill when it can shoot the page (follow it and keep the Markdown it prints), and by other means when it can't. Only when none can be taken, say why under Evidence.
 
 ## 5. Write the PR
 

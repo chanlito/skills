@@ -23,9 +23,11 @@ It compares the branch with the base (`origin/main` unless `skills.config.ts` sa
 
 | Tier       | Usually                                                             | Proof                                                                              | Reviews (defaults)                                                   |
 | ---------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| **Low**    | docs and content only                                               | the pre-push checks                                                                | none                                                                 |
-| **Medium** | most changes, and anything that changes how agents work (AGENTS.md) | checks, plus screenshots for anything with a screen (the pr-proof skill)           | code review, up to 2 rounds                                          |
+| **Low**    | docs and content only                                               | the pre-push checks, plus screenshots for anything with a screen                   | none                                                                 |
+| **Medium** | most changes, and anything that changes how agents work (AGENTS.md) | checks, plus screenshots for anything with a screen                                | code review, up to 2 rounds                                          |
 | **High**   | deploy, CI, data, sign-in, payments                                 | checks, screenshots, and a note on what was tried, what wasn't, and how to undo it | code review up to 3 rounds, security review, a person reads the diff |
+
+Screenshots don't wait on the tier: a change with a screen gets them whenever they can be taken (the pr-proof skill).
 
 Then check what paths can't tell. A new sign-in, permission, payment, secret or outside service makes a change High, wherever it lives. Raise the tier when that applies, and never lower it below what the script says.
 
