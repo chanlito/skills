@@ -347,8 +347,8 @@ async function shoot(
  * until the ref moves or the build settings change. Returns its pages' folder.
  */
 function buildBefore(ref: string) {
-  // Branches start from origin/main and the local main is often old, so a
-  // branch name means its latest version on GitHub when there is one.
+  // Branches start from the base on GitHub and its local copy is often old,
+  // so a branch name means its latest version on GitHub when there is one.
   output(['git', 'fetch', '-q', 'origin', ref]);
   const sha =
     output(['git', 'rev-parse', '--verify', '-q', `origin/${ref}^{commit}`]) ||
