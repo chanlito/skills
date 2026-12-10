@@ -46,7 +46,8 @@ It prints the project's PR template (or this skill's `template.md` when there's 
 - **Summary:** one or two sentences on what someone using it would notice, then the smallest picture that makes the point. Not a list of files.
 - **Evidence:** before and after.
 - **Merge danger:** the door and the blast radius.
-- **Review:** what each review round found and what was fixed, and the Skills line (step 6).
+- **Review:** each round on a line of its own, in the shape the pr-risks skill gives (`Round 1 (/code-review high): 5 important, 2 nits, 1 pre-existing. Fixed 5, wrong 1, left 2.`), a sentence or two on what the important ones were, and the Skills line (step 6).
+- **Escaped from**, on a PR that fixes a bug: the PR that let the bug through, or "not ours" when another system caused it, or "always there" when no PR of this project brought it in, then whether a review could have caught it. These lines are the list of escaped bugs the reviews are measured against (pr-risks' `stats.ts`). Delete the line on a PR that fixes no bug.
 
 Keep the PR description up to date when the change changes.
 
@@ -90,6 +91,7 @@ Before calling the work done, ask what this change taught, and fill in the PR's 
 - **Something cost a retry or a workaround** the next agent will hit too: add a lesson with `bun $SKILL/scripts/lessons.ts add "<what to do>" --pr <number>`.
 - **A person corrected how you work**, in a review or a message: add a lesson, in their words.
 - **A lesson is now handled by a check or a step, or turned out wrong:** `bun $SKILL/scripts/lessons.ts drop <n>`.
+- **You're changing how reviews are run or recorded:** run pr-risks' `stats.ts` before and after, and keep the change only if the numbers got better.
 
 Each lesson is one line about what to do, not the story of what went wrong. Where they're kept depends on `lessons` in `skills.config.ts`: in this clone only (`local`, the default), committed and reviewed in PRs (`commit`), or nowhere (`off`). With `commit`, `check.ts` fails when a skill has more than `maxLessons` (12), so the oldest have to become a check or a step. Don't edit this skill's own files for a project's lessons: an update replaces them. A fix that would help every project belongs upstream, in chanlito/skills.
 
