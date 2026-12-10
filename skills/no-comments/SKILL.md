@@ -1,6 +1,6 @@
 ---
 name: no-comments
-description: Clear the comments out of a change before it is reviewed. A reviewer who didn't write them deletes what the code already says, and what's left becomes clearer code, a type or a test, or one line about something the code can't say. Use before the code review of a pull request, and when asked to remove, clean up or review comments.
+description: Clear the comments out of a change before it is reviewed. A reviewer who didn't write them deletes what the code already says, and what's left becomes clearer code, a type or a test, or one line about something the code can't say. Use before the code review of a pull request, and when asked to remove, clean up or review the comments a change adds. For comments already in the code, use delete-comment.
 ---
 
 # No comments
@@ -26,7 +26,7 @@ bun $SKILL/scripts/comments.ts src/pay   # or every comment in these files and f
 
 It prints each comment with its file and line, tagged by what it looks like: `suppression`, `rule`, `todo`, `workaround`, `code` (commented out), `banner`, `doc`, `link`, `license`, `tool`, `long`, or `plain`. A tag says where to look; the reviewer still reads the comment. Files that make the change High (the pr-risks tiers) are marked.
 
-The pass covers the comments this branch added or changed. Older comments on lines it didn't touch get a cleanup PR of their own: name the files to run one.
+The pass covers the comments this branch added or changed. Older comments on lines it didn't touch are the delete-comment skill's job.
 
 When it lists none, report `Comments: none added` (step 7) and stop here.
 
