@@ -4,8 +4,8 @@
 // where the bugs behind fix PRs escaped from.
 //
 //   bun scripts/stats.ts                      the last 100 merged PRs
-//   bun scripts/stats.ts --since 2026-01-31   those merged on or after a day
-//   bun scripts/stats.ts --limit 300          look at more of them
+//   bun scripts/stats.ts --since 2026-01-31   every PR merged from that day on
+//   bun scripts/stats.ts --limit 300          the last 300, or the cap with --since
 //   bun scripts/stats.ts --base dev           PRs into another branch
 //   bun scripts/stats.ts --repo owner/name    another repo than origin
 //   bun scripts/stats.ts --from prs.json      a saved list instead of GitHub
@@ -19,23 +19,50 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { config } from './config';
 import { repo } from './git';
-import { stats, type Pr, type Stats } from './reviews';
+import {
+  newestMerged,
+  seenEnough,
+  stats,
+  type Pr,
+  type Stats,
+} from './reviews';
+
+function fail(why: string): never {
+  console.error(why.replace(/\s*\n\s*/g, ' ').trim());
+  process.exit(1);
+}
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
   const at = args.indexOf(`--${name}`);
-  return at < 0 ? '' : (args[at + 1] ?? '');
+  if (at < 0) return '';
+  const value = args[at + 1] ?? '';
+  if (!value || value.startsWith('--')) fail(`--${name} needs a value.`);
+  return value;
 };
 
 const since = flag('since');
-const limit = Number(flag('limit')) || 100;
+if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since))
+  fail(`--since takes a day like 2026-01-31, not "${since}".`);
+const asked = flag('limit');
+const limit = asked ? Number(asked) : since ? Infinity : 100;
+if (!(limit > 0) || (asked && !Number.isInteger(limit)))
+  fail(`--limit takes a whole number above 0, not "${asked}".`);
 const from = flag('from');
 const name = flag('repo') || repo();
 const base = flag('base') || config().base.replace(/^origin\//, '');
 
-function fetchMergedPrs(): Pr[] {
-  const found: Pr[] = [];
-  for (let page = 1; found.length < limit; page++) {
+function savedPrs(): Pr[] {
+  try {
+    const list = JSON.parse(readFileSync(from, 'utf8'));
+    if (Array.isArray(list)) return list;
+  } catch {}
+  return fail(`Couldn't read a list of PRs from ${from}.`);
+}
+
+function fetchPrs(): Pr[] {
+  const found: (Pr & { updated_at: string })[] = [];
+  for (let page = 1; ; page++) {
     const got = spawnSync(
       'gh',
       [
@@ -44,32 +71,23 @@ function fetchMergedPrs(): Pr[] {
       ],
       { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
     );
-    let list: (Pr & { updated_at: string })[];
+    let list: typeof found;
     try {
       list = JSON.parse(got.stdout);
       if (!Array.isArray(list)) throw new Error('not a list');
     } catch {
-      console.error(
-        `Couldn't read the PRs of ${name || 'this repo'} with gh api: is gh installed and signed in?\n${got.stderr ?? ''}`,
+      return fail(
+        `Couldn't read the PRs of ${name || 'this repo'} with gh api: is gh installed and signed in? ${got.stderr ?? ''}`,
       );
-      process.exit(1);
     }
-    found.push(...list.filter((p) => p.merged_at));
-    // Sorted by last update, so a page that ends before the day asked for
-    // has nothing newer after it.
-    const oldest = list.at(-1)?.updated_at ?? '';
-    if (list.length < 100 || (since && oldest < since)) break;
+    found.push(...list);
+    const oldestUpdate = list.at(-1)?.updated_at ?? '';
+    if (list.length < 100 || seenEnough(found, limit, since, oldestUpdate))
+      return found;
   }
-  return found;
 }
 
-const all: Pr[] = from
-  ? JSON.parse(readFileSync(from, 'utf8'))
-  : fetchMergedPrs();
-const prs = all
-  .filter((p) => p.merged_at && (!since || p.merged_at >= since))
-  .slice(0, limit);
-const s = stats(prs);
+const s = stats(newestMerged(from ? savedPrs() : fetchPrs(), limit, since));
 
 if (args.includes('--json')) console.log(JSON.stringify(s));
 else print(s);

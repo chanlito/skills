@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import {
   escaped,
   isFix,
+  newestMerged,
   rounds,
+  seenEnough,
   stats,
   tierOf,
   type Pr,
@@ -59,6 +61,44 @@ test('rounds: one nit, no brackets, and prose that only mentions a round', () =>
   expect(found[0]).toMatchObject({ n: 1, by: '', important: 1, nits: 1 });
 });
 
+test('rounds: only a line in the shape counts, wherever it sits in the line', () => {
+  const found = rounds(
+    body(
+      'Medium',
+      `- [x] Code review (Medium and High): Round 1 (/code-review medium): 2 important. Fixed 2.
+1. Round 2 (/code-review medium, then a person (Ann)): 1 nit. Left 1.
+
+Round 3 was not needed, the fix was a comment.
+Round 3: the reviewer looked at the dialog again.`,
+    ),
+  );
+  expect(found.map((r) => r.n)).toEqual([1, 2]);
+  expect(found[0]).toMatchObject({ by: '/code-review medium', important: 2 });
+  expect(found[1]).toMatchObject({
+    by: '/code-review medium, then a person (Ann)',
+    nits: 1,
+    left: 1,
+  });
+});
+
+test('rounds: what was found is read before the outcomes, and two rounds can share a line', () => {
+  const found = rounds(
+    body(
+      'High',
+      'Round 1 (a): 2 important. Fixed 2 important ones. Round 2 (a): nothing found.',
+    ),
+  );
+  expect(found).toHaveLength(2);
+  expect(found[0]).toMatchObject({ important: 2, fixed: 2 });
+  expect(found[1]).toMatchObject({ n: 2, important: 0, fixed: 0 });
+});
+
+test('rounds: a heading-like line in a code fence does not end the Review section', () => {
+  const text =
+    '### Review\n\n```sh\n# note\n```\n\nRound 1 (x): 1 important. Fixed 1.\n\n#### Detail\n\nRound 2 (x): nothing found.\n\n### Next\n\nRound 3 (x): nothing found.\n';
+  expect(rounds(text).map((r) => r.n)).toEqual([1, 2]);
+});
+
 test('the template has no round and no escape until someone fills it in', () => {
   const template = readFileSync(TEMPLATE, 'utf8');
   expect(template).toContain('Round 1 (/code-review high)');
@@ -69,6 +109,7 @@ test('the template has no round and no escape until someone fills it in', () => 
 test('tierOf and isFix read the tier line and the title', () => {
   expect(tierOf(body('High', ''))).toBe('High');
   expect(tierOf('no tier here')).toBeNull();
+  expect(tierOf('**Tier:** \n\nHigh-contrast mode is added.')).toBeNull();
   expect(isFix('🐛 fix(export): keep the header row')).toBe(true);
   expect(isFix('fix: keep the header row')).toBe(true);
   expect(isFix('✨ feat(prefix): add a fix: button')).toBe(false);
@@ -101,6 +142,16 @@ test('escaped: the PR named, not ours, always there, and whether a review could 
     catchable: null,
   });
   expect(escaped(line('always there'))?.kind).toBe('always there');
+  expect(
+    escaped(
+      line(
+        'not ours, the bank changed its answer (see issue #45). A review could have caught it: no',
+      ),
+    ),
+  ).toEqual({ kind: 'not ours', from: [], catchable: false });
+  expect(
+    escaped(body('Medium', '2. Escaped from (fix PRs only): #3'))?.from,
+  ).toEqual(['#3']);
   expect(escaped(line(''))).toBeNull();
   expect(escaped(body('Medium', 'No such line.'))).toBeNull();
 });
@@ -169,6 +220,58 @@ test('stats: rounds, the cap, findings, missing lines and escapes add up', () =>
     catchable: 1,
     notCatchable: 0,
   });
+});
+
+test('stats: each round has to add up, and an odd reviewer name is only a name', () => {
+  const s = stats([
+    pr(
+      1,
+      'feat: a',
+      body(
+        'High',
+        `Round 1 (constructor): 2 important. Fixed 1.
+Round 2 (constructor): 1 important. Fixed 2.`,
+      ),
+    ),
+  ]);
+  expect(s.unbalanced).toEqual([1]);
+  expect(s.by).toEqual({ constructor: 2 });
+});
+
+test('newestMerged and seenEnough: by merge day, not by last update', () => {
+  const day = (d: number) => `2026-03-${String(d).padStart(2, '0')}T10:00:00Z`;
+  const list = [
+    { ...pr(1, 'feat: old, commented on yesterday', ''), merged_at: day(1) },
+    { ...pr(2, 'feat: newest', ''), merged_at: day(9) },
+    { ...pr(3, 'feat: middle', ''), merged_at: day(5) },
+    { ...pr(4, 'feat: never merged', ''), merged_at: null },
+  ];
+  expect(newestMerged(list, 2, '').map((p) => p.number)).toEqual([2, 3]);
+  expect(newestMerged(list, 9, '2026-03-05').map((p) => p.number)).toEqual([
+    2, 3,
+  ]);
+  // Nothing unseen was updated after day 6, so nothing unseen merged after it.
+  expect(seenEnough(list, 2, '', day(6))).toBe(false);
+  expect(seenEnough(list, 2, '', day(5))).toBe(true);
+  expect(seenEnough(list, 9, '2026-03-05', day(5))).toBe(false);
+  expect(seenEnough(list, 9, '2026-03-05', day(4))).toBe(true);
+});
+
+test('stats.ts: a bad flag or a missing file is one plain line, not a count', () => {
+  const run = (...args: string[]) =>
+    spawnSync('bun', [STATS, ...args], { encoding: 'utf8' });
+  for (const args of [
+    ['--from', '/nowhere/prs.json'],
+    ['--from', TEMPLATE],
+    ['--from', TEMPLATE, '--limit', '-1'],
+    ['--from', TEMPLATE, '--since', '--json'],
+    ['--from', TEMPLATE, '--since', 'yesterday'],
+  ]) {
+    const out = run(...args);
+    expect(out.status).toBe(1);
+    expect(out.stderr.trim().split('\n')).toHaveLength(1);
+    expect(out.stdout).toBe('');
+  }
 });
 
 test('stats.ts --from: prints the numbers, and --since leaves out older PRs', () => {
