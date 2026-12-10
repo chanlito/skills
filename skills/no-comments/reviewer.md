@@ -29,7 +29,7 @@ A comment stays only when one of these fits. Name the rule in your report.
 | `style`    | A suppression of a rule that is only about style, or is known to misfire, with its reason.                                                                                                                            |
 | `high`     | Only in a file marked High: a comment that says why the code is the way it is, when you can't prove it wrong.                                                                                                         |
 
-**When the project bans comments.** A `lint:comments` script in `package.json` means the delete-comment skill's lint rule is in, and it fails any new comment in the files it lints (JavaScript and TypeScript) that it doesn't call a tool comment. In those files only `legal`, `tool` and `style` keep a comment, and `style` only with its reason on the suppression's own line. A comment another keep rule would keep there is a `move` flag.
+**When the project bans comments.** A `lint:comments` script in `package.json` means the delete-comment skill's lint rule is in. It lints JavaScript and TypeScript, and fails any new comment there that its `isToolComment` doesn't keep. Read that function in the project's copy (`comments.rule` in `skills.config.ts`, else `tools/eslint/no-comments.cjs`): the skill's own keeps tool directives (a suppression with its reason on the same line), licence lines, a comment with an `@deprecated`, `@internal` or `@generated` line, JSDoc types in plain JavaScript, and its `KEEP` list. In those files a comment stays only when the rule keeps it, under whichever keep rule fits; one a keep rule fits but the rule doesn't keep is a `move` flag. In every other file the keep rules apply as above.
 
 ### It goes
 
@@ -56,7 +56,7 @@ A flag means the comment was covering for the code, or, for `move`, that what it
 | `todo`        | TODO or FIXME: work nobody tracks. Say what the work is.                                                                                  | Delete it.                                            |
 | `suppression` | It turns off a rule that catches real bugs: a type error, an unhandled promise, a hook's dependencies, a security rule. Look the rule up. | Leave it: the checks need it until the code is fixed. |
 | `rule`        | It tells people what to do: "do not remove", "keep in sync", "must run before", "ask someone first".                                      | Leave it, unless it's false.                          |
-| `move`        | A keep rule fits, but the project bans comments (above). Name the keep rule.                                                              | Leave it: the author moves it out of the code.        |
+| `move`        | A keep rule fits, but the comment lint rule (above) doesn't keep it. Name the keep rule. It goes under Flags, not Kept.                   | Leave it: the author moves it out of the code.        |
 
 For a `rule`, read the code around it and follow the symbol it names, then report it as true, false or unproven, with what you checked. A false one is deleted.
 

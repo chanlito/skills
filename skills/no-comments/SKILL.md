@@ -45,7 +45,7 @@ It fails when more than comments and spacing changed since the last commit, and 
 
 - **Kept, and no keep rule fits:** delete it.
 - **Deleted, though a keep rule fits** (a licence header, a line a tool reads): put it back.
-- **Kept where the project bans comments** (a `lint:comments` script; see `reviewer.md`) under a keep rule other than `legal`, `tool` or `style`: treat it as a `move` flag.
+- **Kept in a file the comment lint rule covers** (a `lint:comments` script: JavaScript and TypeScript; see `reviewer.md`), though the rule doesn't keep it: treat it as a `move` flag. Where the project has the script, run it once the deletions are in: a comment it fails is a `move` too.
 - **A flag about code outside the change**, or one that claims something the code doesn't show: drop the flag.
 
 When most of the report is wrong, undo its deletions (`git restore` with the files it changed, so nobody else's uncommitted work in the checkout goes with them) and run one more fresh reviewer, telling it what the first got wrong. When the second is wrong too, restore again, stop, and report that the pass didn't hold (step 7).
@@ -63,11 +63,11 @@ A flag means the comment was covering for the code, or, for `move`, that what it
 | `suppression` | turning off a rule that catches real bugs       | Fix what the rule complains about, then delete the suppression.                 |
 | `todo`        | work nobody tracks                              | Do it when it's small. Otherwise leave it deleted and list it as open (step 7). |
 | `rule`        | telling the next person what to do              | Step 6.                                                                         |
-| `move`        | worth keeping, where the project bans comments  | Move what it says out of the code, then delete it (below).                      |
-
-A `move` goes where the next person will look. A reason, a constraint from outside our code, a `config` note or a `link` goes into an ADR in the project's ADR folder (`docs/adr/` unless it keeps them elsewhere; the delete-comment skill's `adr.md` gives the format). A `contract` goes into the code where it can, a type or a name that carries the unit or the error, and into the ADR where it can't.
+| `move`        | worth keeping, where the lint rule bans it      | Move what it says out of the code, then delete it (below).                      |
 
 Make each fix the smallest one that leaves nothing to explain, in files the branch already changes. The comment stays deleted. When the real fix is bigger than that, do the part that fits and list the rest as open. In a file that makes the change High, keep to what its tests already cover, such as a rename or an extraction, and list anything more.
+
+A `move` is the exception: its comment is still there, and what it says may go outside the files the branch changes. Put it where the next person will look. A reason, a constraint from outside our code, a `config` note or a `link` goes into an ADR in the project's ADR folder (`docs/adr/` unless it keeps them elsewhere; the delete-comment skill's `adr.md` gives the format), new or extended. A `contract` goes into the code where it can, a type or a name that carries the unit or the error, and into the ADR where it can't. Then delete the comment.
 
 These fixes are part of the change: the project's checks (pr-writing) and the reviews (pr-risks) cover them like the rest of it.
 
@@ -81,11 +81,11 @@ A `rule` flag is a comment that tells people what to do: "do not remove", "keep 
 
 A rule you can't confirm either way is deleted and listed as open. In a file that makes the change High it stays, and is listed.
 
-Where the project bans comments, no rule stays as a comment. One that item 3 or the High case would keep becomes an issue instead, in the project's tracker (the delete-comment skill's `issues.md` gives the format), and the comment is deleted. List it as an unenforced rule with the issue's number.
+In a file the comment lint rule covers, no rule stays as a comment. One that item 3 or the High case would keep becomes an issue instead, in the project's tracker (the delete-comment skill's `issues.md` gives the format), and the comment is deleted. List it as an unenforced rule with the issue's number.
 
 ## 7. Report it on the PR
 
-Add one item to the PR's Review section (the pr-writing skill), with the counts, each fix, each rule that became a check, and everything left open. `comments.ts` run again gives the count of what's left.
+Add one item to the PR's Review section (the pr-writing skill), with the counts, each fix, each rule that became a check, each comment moved and where it went, and everything left open. `comments.ts` run again gives the count of what's left.
 
 ```md
 - [x] Comments: 14 removed, 3 kept (2 `outside`, 1 `contract`). `retryDelay` renamed so its comment could go. "Capture only after a hold" is now the test `captures only after a hold`. Open: `src/sync/queue.ts:88` (ack after flush) is an unenforced rule; the TODO at `src/sync/queue.ts:120` (retry on 429) was removed undone.
@@ -97,7 +97,7 @@ Open items stay on the PR for the person to decide what happens to them.
 
 Before calling the work done, ask what this pass taught:
 
-- **The reviewer removed a comment this project needs**, or the list is full of comments a tool writes: add the pattern to `comments.keep`, or the files to `comments.ignore`, in `skills.config.ts`, under a comment saying why. Where the project bans comments, add it to the lint rule's `KEEP` list too, so the rule keeps what this skill keeps. That's a change to the project, so it goes in the PR. A pattern most projects would want belongs in the defaults upstream, in chanlito/skills.
+- **The reviewer removed a comment this project needs**, or the list is full of comments a tool writes: add the pattern to `comments.keep`, or the files to `comments.ignore`, in `skills.config.ts`, under a comment saying why. Where the project has the comment lint rule, add it to the rule's `KEEP` list too, so the rule keeps what this skill keeps. That's a change to the project, so it goes in the PR. A pattern most projects would want belongs in the defaults upstream, in chanlito/skills.
 - **A step here was wrong, slow or missing**, or the script missed or invented a comment: add a lesson with `bun $SKILL/scripts/lessons.ts add "<what to do>" --pr <number>`.
 - **A person corrected what stays or goes:** add a lesson, in their words.
 - **A lesson is now covered by the config or turned out wrong:** `bun $SKILL/scripts/lessons.ts drop <n>`.
@@ -110,5 +110,5 @@ Each lesson is one line about what to do, not the story of what went wrong. Wher
 
 - `base`: the branch to compare with (`origin/main`).
 - `comments.ignore`: globs of files whose comments are left alone, added to the defaults (generated and vendored code; see `scripts/config.ts`).
-- `comments.keep`: regular expressions for comments a tool or a project rule reads, like `"^i18n:"`. They're listed as `tool` and stay.
-- `tiers.high`: which files make a change High (shared with pr-risks). In those, a comment whose reason the reviewer can't prove wrong stays (the `high` keep rule).
+- `comments.keep`: regular expressions for comments a tool or a project rule reads, like `"^i18n:"`. They're listed as `tool` and stay. Where the project has the comment lint rule, they belong in its `KEEP` list too, or the rule fails them.
+- `tiers.high`: which files make a change High (shared with pr-risks). In those, a comment whose reason the reviewer can't prove wrong stays (the `high` keep rule), or is moved where the comment lint rule covers the file.
