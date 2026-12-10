@@ -15,7 +15,7 @@ In the commands below, `$SKILL` is this skill's folder (for example `.claude/ski
 
 ## 2. Branch
 
-Start from an up-to-date base, the `base` in `skills.config.ts` (`origin/main` when it isn't set): `git fetch origin && git switch -c <type>/<what> <base>`, with a name that says what the work is, like `feat/csv-export` or `fix/header-overflow`. Connected work goes in one branch and one PR.
+Start from an up-to-date base, the `base` in `skills.config.ts` (`origin/main` when it isn't set; a remote branch, so the fetch updates it): `git fetch origin && git switch -c <type>/<what> <base>`, with a name that says what the work is, like `feat/csv-export` or `fix/header-overflow`. Connected work goes in one branch and one PR, opened against the same branch: `gh pr create --base dev` for `origin/dev`.
 
 ## 3. Check before every push
 
