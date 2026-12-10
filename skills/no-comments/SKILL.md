@@ -45,7 +45,7 @@ It fails when more than comments and spacing changed since the last commit, and 
 
 - **Kept, and no keep rule fits:** delete it.
 - **Deleted, though a keep rule fits** (a licence header, a line a tool reads): put it back.
-- **Kept in a file the comment lint rule covers** (a `lint:comments` script: JavaScript and TypeScript; see `reviewer.md`), though the rule doesn't keep it: treat it as a `move` flag. Where the project has the script, run it once the deletions are in: a comment it fails is a `move` too.
+- **Kept in a file the comment lint rule covers** (a `lint:comments` script: JavaScript and TypeScript; see `reviewer.md`), though the rule doesn't keep it: treat it as a `move` flag. Where the project has the script, run it once the deletions are in: a comment this branch added that it fails is a `move` too, unless it's a `rule` flag (step 6).
 - **A flag about code outside the change**, or one that claims something the code doesn't show: drop the flag.
 
 When most of the report is wrong, undo its deletions (`git restore` with the files it changed, so nobody else's uncommitted work in the checkout goes with them) and run one more fresh reviewer, telling it what the first got wrong. When the second is wrong too, restore again, stop, and report that the pass didn't hold (step 7).
