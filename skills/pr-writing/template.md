@@ -24,8 +24,10 @@
 
 ## Review
 
-<!-- What each review round found and what was fixed. -->
+<!-- Under Code review, one line per round in this shape, then a sentence or two on what the important ones were:
+     Round 1 (/code-review high): 5 important, 2 nits, 1 pre-existing. Fixed 5, wrong 1, left 2. -->
 
 - [ ] Code review (Medium and High):
 - [ ] Security review (High):
+- [ ] Escaped from (fix PRs only): <!-- the PR that let the bug through, "not ours" or "always there", then whether a review could have caught it: yes or no -->
 - [ ] Skills: what this PR taught the skills (a check, a lesson, a fixed step), or "nothing new"

@@ -33,16 +33,50 @@ Then check what paths can't tell. A new sign-in, permission, payment, secret or 
 
 The tier sets the most rounds; what each round finds decides how many you run.
 
+Rank every finding before you act on it:
+
+- **Important:** it breaks something that works, opens a security hole, doesn't do what the PR says, or breaks a written rule of the project. Fix it.
+- **Nit:** a name, a style, a tidier way. Fix it only on a line this change already touches. A nit never starts another round.
+- **Pre-existing:** it was there before this change. List it, and don't fix it here.
+
+Fix a finding only when it shows how to see it fail (the input and the wrong result) or names the rule it breaks. One with neither is a guess: check it yourself or drop it, and count it as wrong.
+
 1. **Round 1, always**, for Medium and High, in a fresh context: not the session that wrote the change, so the reviewer isn't anchored on the author's reasoning.
-2. **Another round only if the last one changed code.** It reviews only the fixes since. Fixes to wording, comments or tests alone don't need one.
-3. **Stop when a round finds nothing real.** If the last round allowed (2 for Medium, 3 for High) still finds real problems, don't patch again: rethink the approach, or hand it to a person with what's left.
+2. **Another round only if the last one changed code.** It reviews only the fixes since. Fixes to wording, comments or tests alone don't need one. Before that round, look through the whole change for the same kind of mistake the last round found, and fix those too. A round should find a new kind of problem, not the next one of the same kind.
+3. **Stop when a round finds nothing Important.** If the last round allowed (2 for Medium, 3 for High) still finds Important problems, don't patch again: rethink the approach, or hand it to a person with what's left.
 4. **One security review for High**, of what made it High: the files `risk.ts --json` lists, or the new sign-in, permission, payment, secret or outside service when you raised it by judgment. Run it again only if a fix touches those.
 
-Problems in code the change didn't touch become issues, not part of this PR. An agent's approval never counts as a person's.
+Pre-existing problems are listed in the PR's Review section, or become issues where the project files them. They are not part of this PR. An agent's approval never counts as a person's.
 
-Record what each round found and what was fixed in the PR's Review section. Put the tier near the top of the PR, like `**Tier:** High`, and add the label (`risk:low`, `risk:medium` or `risk:high` by default). The label already shows on the PR and the reason is in the config, so don't repeat them in the body. The pr-writing skill fills in the tier.
+Record each round as one line in the PR's Review section, in this shape, so the rounds can be counted (step 4):
 
-## 4. Improve this skill
+```
+Round 1 (/code-review high): 5 important, 2 nits, 1 pre-existing. Fixed 5, wrong 1, left 2.
+Round 2 (/code-review high): nothing found.
+```
+
+The brackets say what ran the round. Every finding ends as fixed, wrong (it wasn't a problem) or left (a nit or a pre-existing problem you didn't fix), so the two halves add up. Under the lines, say in a sentence or two what the Important ones were.
+
+Put the tier near the top of the PR, like `**Tier:** High`, and add the label (`risk:low`, `risk:medium` or `risk:high` by default). The label already shows on the PR and the reason is in the config, so don't repeat them in the body. The pr-writing skill fills in the tier.
+
+## 4. Count what the reviews did
+
+```sh
+bun $SKILL/scripts/stats.ts
+```
+
+It reads the Review section of the repo's merged PRs (with `gh api`, so the gh CLI has to be signed in) and prints:
+
+- the share that passed in one round, and the PRs that used every round their tier allows,
+- how many findings were fixed, wrong or left, and what ran the rounds,
+- the Medium and High PRs merged with no round line,
+- where the bugs behind fix PRs escaped from (the "Escaped from" line the pr-writing skill puts on a fix).
+
+`--since 2026-01-31` and `--limit 300` choose the PRs, `--base dev` reads PRs into another branch, and `--json` is for scripts.
+
+A reviewer that flags everything looks thorough and buries what matters, so judge the reviews by these numbers: more PRs through in one round, fewer wrong findings, fewer bugs escaping.
+
+## 5. Improve this skill
 
 Before calling the work done, ask what this change taught about risk:
 
@@ -50,6 +84,7 @@ Before calling the work done, ask what this change taught about risk:
 - **A review missed something it should have caught**, or a step here was wrong, slow or missing: add a lesson with `bun $SKILL/scripts/lessons.ts add "<what to do>" --pr <number>`.
 - **A person corrected how you rank or review:** add a lesson, in their words.
 - **A lesson is now covered by the config or turned out wrong:** `bun $SKILL/scripts/lessons.ts drop <n>`.
+- **You're changing how reviews are done** (a step, a lesson, the words in `tiers.reviews`): run `stats.ts` before and after, one change at a time, and keep the change only if the numbers got better.
 
 Each lesson is one line about what to do, not the story of what went wrong. Where they're kept depends on `lessons` in `skills.config.ts`: in this clone only (`local`, the default), committed and reviewed in PRs (`commit`), or nowhere (`off`). A fix that would help every project belongs upstream, in chanlito/skills.
 
