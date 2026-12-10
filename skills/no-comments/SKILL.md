@@ -20,8 +20,7 @@ In the commands below, `$SKILL` is this skill's folder (for example `.claude/ski
 Commit the change first, so this pass gets a diff of its own. Then:
 
 ```sh
-bun $SKILL/scripts/comments.ts           # comments on the lines this branch changed
-bun $SKILL/scripts/comments.ts src/pay   # or every comment in these files and folders
+bun $SKILL/scripts/comments.ts   # comments on the lines this branch changed
 ```
 
 It prints each comment with its file and line, tagged by what it looks like: `suppression`, `rule`, `todo`, `workaround`, `code` (commented out), `banner`, `doc`, `link`, `license`, `tool`, `long`, or `plain`. A tag says where to look; the reviewer still reads the comment. Files that make the change High (the pr-risks tiers) are marked.
@@ -32,7 +31,7 @@ When it lists none, report `Comments: none added` (step 7) and stop here.
 
 ## 3. Hand them to a fresh reviewer
 
-Start the reviewer in a fresh context: a subagent that hasn't seen this session, the way pr-risks runs its first review. Give it two things: this skill's `reviewer.md` as its instructions, and the scope (the branch, or the paths you named). It judges each comment from the code, without your reasons for writing it.
+Start the reviewer in a fresh context: a subagent that hasn't seen this session, the way pr-risks runs its first review. Give it two things: this skill's `reviewer.md` as its instructions, and the branch. It judges each comment from the code, without your reasons for writing it.
 
 `reviewer.md` holds the rules: what stays (the keep rules), what goes, and what becomes a flag. The reviewer deletes comments, leaves the code as it is and its deletions uncommitted, and returns a report: what it removed, what it kept and under which keep rule, and its flags.
 

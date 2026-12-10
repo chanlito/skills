@@ -7,8 +7,7 @@ You're reviewing the comments in a change you didn't write, before its code revi
 ## 1. List the comments
 
 ```sh
-bun $SKILL/scripts/comments.ts           # the branch: comments on lines it changed
-bun $SKILL/scripts/comments.ts src/pay   # or the paths you were given
+bun $SKILL/scripts/comments.ts   # comments on the lines the branch changed
 ```
 
 Each line is a comment with its file, line and a tag for what it looks like. The tag says where to look. Open each file and read the comment beside its code before you judge it. The script reads code the way a highlighter does, so now and then a listed line is text inside a string or a heredoc: that's code, and it stays. A file marked High handles something costly to get wrong.
