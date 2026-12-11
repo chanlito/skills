@@ -7,8 +7,7 @@ You're reviewing the comments in a change you didn't write, before its code revi
 ## 1. List the comments
 
 ```sh
-bun $SKILL/scripts/comments.ts           # the branch: comments on lines it changed
-bun $SKILL/scripts/comments.ts src/pay   # or the paths you were given
+bun $SKILL/scripts/comments.ts   # comments on the lines the branch changed
 ```
 
 Each line is a comment with its file, line and a tag for what it looks like. The tag says where to look. Open each file and read the comment beside its code before you judge it. The script reads code the way a highlighter does, so now and then a listed line is text inside a string or a heredoc: that's code, and it stays. A file marked High handles something costly to get wrong.
@@ -30,6 +29,8 @@ A comment stays only when one of these fits. Name the rule in your report.
 | `style`    | A suppression of a rule that is only about style, or is known to misfire, with its reason.                                                                                                                            |
 | `high`     | Only in a file marked High: a comment that says why the code is the way it is, when you can't prove it wrong.                                                                                                         |
 
+**When the project bans comments.** A `lint:comments` script in `package.json` means the delete-comment skill's lint rule is in. It lints JavaScript and TypeScript, and fails any new comment there that its `isToolComment` doesn't keep. Read that function in the project's copy (`comments.rule` in `skills.config.ts`, else `tools/eslint/no-comments.cjs`): the skill's own keeps tool directives (a suppression's reason stays only on the suppression's own line), licence lines, a comment with an `@deprecated`, `@internal` or `@generated` line, JSDoc types in plain JavaScript, and its `KEEP` list. In those files a comment stays only when the rule keeps it, under whichever keep rule fits; one a keep rule fits but the rule doesn't keep is a `move` flag. In every other file the keep rules apply as above.
+
 ### It goes
 
 Everything else is deleted. The usual cases:
@@ -46,7 +47,7 @@ When you're unsure whether a keep rule fits, it goes: git keeps the text, and th
 
 ### It becomes a flag
 
-A flag means the comment was covering for the code. Name the exact function, variable or line, and say in one line what should change. A comment that fits a flag is a flag, in a file marked High too.
+A flag means the comment was covering for the code, or, for `move`, that what it says has to live somewhere else. Name the exact function, variable or line, and say in one line what should change. A comment that fits a flag is a flag, in a file marked High too.
 
 | Flag          | When                                                                                                                                      | The comment                                           |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -55,6 +56,7 @@ A flag means the comment was covering for the code. Name the exact function, var
 | `todo`        | TODO or FIXME: work nobody tracks. Say what the work is.                                                                                  | Delete it.                                            |
 | `suppression` | It turns off a rule that catches real bugs: a type error, an unhandled promise, a hook's dependencies, a security rule. Look the rule up. | Leave it: the checks need it until the code is fixed. |
 | `rule`        | It tells people what to do: "do not remove", "keep in sync", "must run before", "ask someone first".                                      | Leave it, unless it's false.                          |
+| `move`        | A keep rule fits, but the comment lint rule (above) doesn't keep it. Name the keep rule. It goes under Flags, not Kept.                   | Leave it: the author moves it out of the code.        |
 
 For a `rule`, read the code around it and follow the symbol it names, then report it as true, false or unproven, with what you checked. A false one is deleted.
 

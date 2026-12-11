@@ -10,7 +10,7 @@
 // The checks are slow, so they run only once the quick problems are fixed,
 // and not again on code they already passed: a reworded commit doesn't
 // change the code. Compares the branch with "base" (origin/main by default),
-// so run `git fetch origin main` first if main has moved.
+// so run `git fetch origin` first if the base has moved.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';

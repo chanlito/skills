@@ -15,7 +15,7 @@ In the commands below, `$SKILL` is this skill's folder (for example `.claude/ski
 
 ## 2. Branch
 
-Start from an up-to-date base: `git fetch origin main && git switch -c <type>/<what> origin/main`, with a name that says what the work is, like `feat/csv-export` or `fix/header-overflow`. Connected work goes in one branch and one PR.
+Start from an up-to-date base, the `base` in `skills.config.ts` (`origin/main` when it isn't set; a remote branch, so the fetch updates it): `git fetch origin && git switch -c <type>/<what> <base>`, with a name that says what the work is, like `feat/csv-export` or `fix/header-overflow`. Connected work goes in one branch and one PR, opened against the same branch: `gh pr create --base dev` for `origin/dev`.
 
 ## 3. Check before every push
 
@@ -30,7 +30,7 @@ The checks are slow, so a bad branch name or commit subject stops it before they
 ## 4. Get the tier and the proof
 
 - The tier and the reviews it calls for come from the **pr-risks** skill. Follow it.
-- For Medium and High changes with a screen, the screenshots come from the **pr-proof** skill. Follow it and keep the Markdown it prints.
+- Every change with a screen gets screenshots, whatever its tier, whenever they can be taken: from the **pr-proof** skill when it can shoot the page (follow it and keep the Markdown it prints), and by other means when it can't. Only when none can be taken, say why under Evidence.
 
 ## 5. Write the PR
 

@@ -1,6 +1,6 @@
 ---
 name: pr-proof
-description: Prove a web change works with screenshots for its pull request, in every language, light and dark, desktop and phone, before and after, zoomed in on the change and marked only as much as it needs. Use for any change with a screen, before opening or updating a PR.
+description: Prove a web change works with screenshots for its pull request, in every language, light and dark, desktop and phone, before and after, zoomed in on the change and marked only as much as it needs. Use for any change with a screen, at every risk tier, before opening or updating a PR.
 ---
 
 # PR proof
@@ -16,10 +16,10 @@ In the commands below, `$SKILL` is this skill's folder (for example `.claude/ski
 ## 2. Shoot
 
 ```sh
-bun $SKILL/scripts/shots.ts <changed pages> --before main --mark '<what changed>'
+bun $SKILL/scripts/shots.ts <changed pages> --before <base> --mark '<what changed>'
 ```
 
-It builds the site when the build is older than the code, serves it on 127.0.0.1, and shoots each page in every language, light and dark, at 1280 and 375px. With `--before main` it also builds the latest `origin/main` in a git worktree and shoots the same pages there. That build is kept in `.checks/before-site/` until main moves, so shooting again is quick (`--build` rebuilds both). It says which pages are new, and warns when before and after are the same in every shot.
+It builds the site when the build is older than the code, serves it on 127.0.0.1, and shoots each page in every language, light and dark, at 1280 and 375px. `--before` takes the branch the PR merges into: the `base` in `skills.config.ts` without `origin/`, so `main` by default and `dev` for `origin/dev`. It builds that branch's latest version from GitHub in a git worktree and shoots the same pages there. That build is kept in `.checks/before-site/` until the base moves, so shooting again is quick (`--build` rebuilds both). It says which pages are new, and warns when before and after are the same in every shot.
 
 - `--mark '<selector>'` says where the change is: it rings the element in every shot and puts before and after close-ups at the top of each sheet. Give `--mark` more than once for several things. When the element is new, the before close-up shows the same spot.
 - `--note '<what to look at>'` adds an arrow to the first mark with the note at its tail.
